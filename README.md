@@ -35,7 +35,7 @@ NotchAI shows elapsed time and input levels in the MacBook notch. If audio captu
 
 - **Swift 6 · SwiftUI · AppKit** (`NSPanel`로 노치에 붙는 패널) · Observation
 - **XcodeGen** — `project.yml`에서 Xcode 프로젝트를 만듭니다
-- **Swift Testing** — 단위 테스트 243개 (`NotchAITests/`)
+- **Swift Testing** — 단위 테스트 243개 통과(2026-11-09) · [주간 일정 기능 병합](https://github.com/donggeun6669-cyber/NotchAI/pull/1) 시 249개 통과(2026-11-20) · `NotchAITests/`
 - 음성 전사: [whisper.cpp](https://github.com/ggerganov/whisper.cpp) (`large-v3-turbo` 모델)
 - 재생 정보: [mediaremote-adapter](Vendor/mediaremote-adapter) (BSD-3, 원저작자 라이선스 포함)
 - 메뉴바 고양이: [RunCat Neo](https://github.com/runcat-dev/RunCatNeo) (Apache 2.0) · CPU·메모리 계산: [SystemInfoKit](https://github.com/Kyome22/SystemInfoKit) (Apache 2.0) · 온도 센서 목록: [Stats](https://github.com/exelban/stats) (MIT) — 자세한 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
