@@ -9,6 +9,14 @@
 
 쓰던 노치 앱이 원하는 정보를 제대로 못 보여줘서 직접 만들었고, 2026-09-19부터 매일 쓰고 있습니다.
 
+## Recording feedback · 녹음 상태
+
+NotchAI shows elapsed time and input levels in the MacBook notch. If audio capture fails, the warning stays visible until you acknowledge it. The three states below are idle, recording and failed.
+
+![대기, 녹음 중, 녹음 실패 상태를 보여 주는 테스트 화면](docs/recording-states.png)
+
+**설계 결정** · 강의 중엔 녹음 창을 계속 열어 두지 않습니다. 시간이 흐르는 것만 보고 녹음이 잘된다고 오해하지 않도록 소리 크기를 함께 표시하고, 실패 경고는 사용자가 확인할 때까지 남겼습니다.
+
 ## 주요 기능
 
 | 기능 | 내용 | 처음 상태 |
