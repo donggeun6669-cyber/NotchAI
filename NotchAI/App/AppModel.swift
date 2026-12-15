@@ -89,6 +89,8 @@ final class AppModel {
 
     func start() {
         features.onChange = { [weak self] feature, on in self?.switched(feature, on: on) }
+        // Nightfall's Today tab is always present, even with the old calendar column off.
+        schedule.start()
         for feature in features.enabled { switched(feature, on: true, resize: false) }
         if !features.deskTabs.contains(desk.tab), let first = features.deskTabs.first { desk.tab = first }
         jarvis.start()   // polls on its own clock, with its own back-off
@@ -111,7 +113,7 @@ final class AppModel {
             switch feature {
             case .agents: providers.forEach { $0.start() }
             case .music: desk.music.start()
-            case .calendar: schedule.start()
+            case .calendar: schedule.poll()
             default: break
             }
         }
@@ -154,7 +156,7 @@ final class AppModel {
         if features.isOn(.music) { desk.music.poll() }
         if features.isOn(.clips) { desk.clipboard.poll() }
         if features.isOn(.timer) { desk.focus.poll() }
-        if features.isOn(.calendar) { schedule.poll() }
+        schedule.maintenance()
     }
 
     // MARK: Sizes

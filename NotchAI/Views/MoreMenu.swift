@@ -7,11 +7,14 @@ import SwiftUI
 /// shown, displays, permissions, login, quit.
 struct MoreMenu: View {
     let app: AppModel
+    @AppStorage("nightPaper.hidden") private var hidden = false
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var allScreens = NotchWindowController.showsOnAllScreens
 
     var body: some View {
         Menu {
+            Toggle("별밤 바탕화면 위젯", isOn: Binding(get: { !hidden }, set: { NightPaperPanel.show($0) }))
+            Button("위젯 위치 초기화") { NightPaperPanel.show(true, reset: true) }
             Section("노치에 보이기") {
                 ForEach(NotchFeatures.Feature.allCases) { feature in
                     Toggle(feature.label, isOn: Binding(

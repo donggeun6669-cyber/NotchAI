@@ -77,8 +77,17 @@ final class ScheduleService: CalendarSource {
         Self.todos(reminders.todos ?? snapshot.todos, on: day, now: now)
     }
 
+    @ObservationIgnored private var directoryWatch: DispatchSourceFileSystemObject?
+    @ObservationIgnored private var lastCheck = Date.distantPast
+    @ObservationIgnored private var needsRead = false
+    @ObservationIgnored private var isStarted = false
+
     func start() {
+        guard !isStarted else { return }
+        isStarted = true
         reminders.start()
+        watchDirectory()
+        lastCheck = .now
         poll()
     }
 
@@ -118,21 +127,64 @@ final class ScheduleService: CalendarSource {
 
     /// The file is read off the main thread: a main-thread read here once froze the app before
     /// its window even appeared (it used to live in another app's container).
+    // Both the board and the one-minute TD export replace the file atomically.
+    // Watch its directory so replacing the inode does not break the subscription.
+    private func watchDirectory() {
+        guard directoryWatch == nil else { return }
+        let path = Self.dataURL.deletingLastPathComponent().path
+        Task.detached(priority: .utility) { [weak self] in
+            let fd = open(path, O_EVTONLY | O_CLOEXEC)
+            guard fd >= 0 else { return }
+            await MainActor.run {
+                guard let self, self.directoryWatch == nil else { close(fd); return }
+                let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd,
+                    eventMask: [.write, .rename, .delete, .revoke], queue: .main)
+                source.setCancelHandler { close(fd) }
+                source.setEventHandler { [weak self] in
+                    MainActor.assumeIsolated {
+                        guard let self, let watch = self.directoryWatch else { return }
+                        if !watch.data.intersection([.delete, .rename, .revoke]).isEmpty {
+                            watch.cancel()
+                            self.directoryWatch = nil
+                        }
+                        self.poll()
+                    }
+                }
+                self.directoryWatch = source
+                source.resume()
+                self.poll()
+            }
+        }
+    }
+
+    // The existing app clock is only a fallback after wake, permissions changes or a lost watch.
+    func maintenance(now: Date = .now) {
+        guard isStarted, abs(now.timeIntervalSince(lastCheck)) >= 60 else { return }
+        lastCheck = now
+        watchDirectory()
+        poll()
+    }
+
     func poll() {
         reminders.poll()
-        guard !isReading else { return }
+        guard !isReading else { needsRead = true; return }
         isReading = true
         let known = lastModified
         Task.detached(priority: .utility) {
             let url = ScheduleService.dataURL
             let modified = ScheduleService.modificationDate(of: url)
             let data = modified != nil && modified != known ? try? Data(contentsOf: url) : nil
+            let parsed = data.map { ScheduleService.parse($0) }
             await MainActor.run {
                 self.isReading = false
+                defer {
+                    if self.needsRead { self.needsRead = false; self.poll() }
+                }
                 self.fileMissing = modified == nil
-                guard let modified, modified != known, let data else { return }
+                guard let modified, modified != known else { return }
+                guard let parsed, parsed.updated != nil else { return }
                 self.lastModified = modified
-                self.snapshot = ScheduleService.parse(data)
+                self.snapshot = parsed
             }
         }
     }

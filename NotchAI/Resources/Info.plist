@@ -31,8 +31,8 @@
 	<key>NSMicrophoneUsageDescription</key>
 	<string>강의실 소리를 녹음할 때와, Jarvis에게 말을 걸 때(누르고 있는 동안)만 마이크를 써요.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>노치 달력의 오늘 할 일을 미리 알림 「오늘 할 일」 목록에서 바로 읽습니다. 할 일은 이 맥 밖으로 나가지 않습니다.</string>
+	<string>노치와 바탕화면에서 미리 알림 「오늘 할 일」을 읽고, 직접 체크하거나 되돌린 항목만 저장합니다.</string>
 	<key>NSRemindersUsageDescription</key>
-	<string>노치 달력의 오늘 할 일을 미리 알림 「오늘 할 일」 목록에서 바로 읽습니다. 할 일은 이 맥 밖으로 나가지 않습니다.</string>
+	<string>노치와 바탕화면에서 미리 알림 「오늘 할 일」을 읽고, 직접 체크하거나 되돌린 항목만 저장합니다.</string>
 </dict>
 </plist>

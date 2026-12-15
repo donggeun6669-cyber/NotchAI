@@ -43,7 +43,7 @@ struct NotchBackdrop<S: Shape>: View {
 
                     // The wallpaper's red ribbon reflected very faintly in the lower-right
                     // glass. It is deliberately weaker than any status colour.
-                    RadialGradient(colors: [NotchPalette.red.opacity(0.08), .clear],
+                    RadialGradient(colors: [NotchPalette.gold.opacity(0.08), .clear],
                                    center: UnitPoint(x: 0.82, y: 0.92), startRadius: 0,
                                    endRadius: height * 0.68)
                         .blendMode(.plusLighter)

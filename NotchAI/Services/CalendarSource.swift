@@ -29,7 +29,10 @@ struct CalendarItem: Equatable, Identifiable, Sendable {
 
 /// An open to-do shown under a day.
 struct CalendarToDo: Equatable, Identifiable, Sendable {
-    let id = UUID()
+    private let fallbackID = UUID()
+    var id: String { reminderID ?? fallbackID.uuidString }
+    // Missing for read-only rows from the schedule file.
+    var reminderID: String? = nil
     var title: String
     /// The planned day; nil when it has none.
     var date: Date?

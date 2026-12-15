@@ -16,6 +16,7 @@ struct NotchAIApp: App {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var notchController: NotchWindowController?
     private let app = AppModel()
+    private var desktop: NightPaperPanel?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Unit tests load the app as their host; don't put a panel over the notch then.
@@ -50,6 +51,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         notchController = controller
         app.onCatClick = { [weak controller] screen in controller?.toggle(on: screen) }
         app.start()
+        desktop = NightPaperPanel(schedule: app.schedule)
         Logger(subsystem: "com.dongeun.NotchAI", category: "permissions")
             .info("accessibility (media keys) allowed: \(MediaKeys.isAllowed, privacy: .public)")
         // `open NotchAI.app --args -requestPermissions YES` shows all permission prompts at once.

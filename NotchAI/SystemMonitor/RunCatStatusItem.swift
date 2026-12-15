@@ -23,7 +23,9 @@
    - an AppKit NSStatusItem instead of a SwiftUI MenuBarExtra (NotchAI has no SwiftUI scenes);
    - the layers take the menu bar's height and the screen's scale instead of 22 pt and 2×;
    - the speed comes from NotchAI's SystemMonitor (the same CPU number the notch shows);
-   - a click opens or closes the notch instead of RunCat's dashboard.
+   - a click opens or closes the notch instead of RunCat's dashboard;
+   - 2026-11-10: the status item's menu is NotchAI's TopAppsMenu (the apps using the most CPU,
+     memory and energy) with 「노치 열기 · 닫기」 in it; a click opens that menu.
  The animation itself is RunCat Neo's: a discrete CAKeyframeAnimation over the frames, two frames a
  second at speed 1, its speed set to CPU% / 5 clamped to 1…20 (RunnerService.updateRunnerSpeed,
  with 「slower under load」 off, RunCat's default).
@@ -44,7 +46,7 @@ enum RunCatSpeed {
 
 @MainActor
 final class RunCatStatusItem: NSObject {
-    /// Left click (open/close the notch on the screen the menu bar is on).
+    /// 「노치 열기 · 닫기」 in the menu (open/close the notch on the screen the menu bar is on).
     var onClick: ((NSScreen?) -> Void)?
     /// 「고양이 숨기기」 in the right-click menu.
     var onHide: (() -> Void)?
@@ -83,12 +85,10 @@ final class RunCatStatusItem: NSObject {
         still.isTemplate = true
         button.image = still
         button.imagePosition = .imageOnly
-        button.target = self
-        button.action = #selector(clicked(_:))
-        button.sendAction(on: [.leftMouseUp, .rightMouseUp])
         button.setAccessibilityLabel("NotchAI · CPU")
         button.toolTip = "CPU"
         installLayers(in: button)
+        installMenu()
         appearanceObservation = button.observe(\.effectiveAppearance, options: [.initial, .new]) { [weak self] button, _ in
             MainActor.assumeIsolated { self?.updateColor(for: button) }
         }
@@ -118,7 +118,7 @@ final class RunCatStatusItem: NSObject {
         let percent = Int((cpu * 100).rounded())
         if percent != lastPercent, let button = item.button {
             lastPercent = percent
-            button.toolTip = "CPU \(percent)% · 누르면 노치 열기"
+            button.toolTip = "CPU \(percent)% · 누르면 많이 쓰는 앱"
             button.setAccessibilityValue("CPU \(percent)%")
         }
     }
@@ -167,31 +167,30 @@ final class RunCatStatusItem: NSObject {
 
     // MARK: Click
 
-    @objc private func clicked(_ sender: NSStatusBarButton) {
-        if NSApp.currentEvent?.type == .rightMouseUp {
-            showMenu(from: sender)
-        } else {
-            onClick?(sender.window?.screen)
-        }
-    }
+    /// The cat's menu (2026-11-10): the apps using the most CPU, memory and energy, as Stats showed
+    /// when clicked, with 「노치 열기 · 닫기」 under them. It is the status item's own menu, so
+    /// either click opens it the standard way; it measures only while open.
+    private var topApps: TopAppsMenu?
 
-    private func showMenu(from button: NSStatusBarButton) {
-        let menu = NSMenu()
+    private func installMenu() {
+        var extra: [NSMenuItem] = []
         let open = NSMenuItem(title: "노치 열기 · 닫기", action: #selector(openNotch), keyEquivalent: "")
         open.target = self
-        menu.addItem(open)
+        extra.append(open)
         let hide = NSMenuItem(title: "메뉴바 고양이 숨기기", action: #selector(hideCat), keyEquivalent: "")
         hide.target = self
-        menu.addItem(hide)
-        menu.addItem(.separator())
+        extra.append(hide)
+        extra.append(.separator())
         let credit = NSMenuItem(title: "고양이: RunCat Neo (Apache 2.0)", action: nil, keyEquivalent: "")
         credit.isEnabled = false
-        menu.addItem(credit)
-        menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "NotchAI 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: ""))
-        item.menu = menu
-        button.performClick(nil)   // shows the menu under the cat
-        item.menu = nil            // left clicks go back to the action
+        extra.append(credit)
+        extra.append(.separator())
+        let quit = NSMenuItem(title: "NotchAI 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        quit.target = NSApp
+        extra.append(quit)
+        let topApps = TopAppsMenu(extra: extra)
+        self.topApps = topApps
+        item.menu = topApps.menu
     }
 
     @objc private func openNotch() { onClick?(item.button?.window?.screen) }

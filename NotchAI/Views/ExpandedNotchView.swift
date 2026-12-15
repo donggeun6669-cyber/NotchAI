@@ -10,8 +10,7 @@ struct ExpandedNotchView: View {
 
     @State private var isDropTarget = false
 
-    /// The panel's own accent is the red from the wallpaper; the agent colours stay on the agents.
-    private var accent: Color { NotchPalette.red }
+    private var accent: Color { NotchPalette.gold }
     private var features: NotchFeatures { app.features }
 
     private var hasLeft: Bool { app.jarvis.isEnabled || features.hasLeftColumn }
@@ -61,15 +60,7 @@ struct ExpandedNotchView: View {
         HStack(alignment: .top, spacing: 14) {
             if hasLeft {
                 VStack(alignment: .leading, spacing: 8) {
-                    if app.jarvis.isEnabled || features.isOn(.calendar) {
-                        WeeklyBoardPane()
-                    }
-                    if !features.deskTabs.isEmpty {
-                        Divider().overlay(.white.opacity(0.1))
-                        DeskView(app: app, accent: accent, onFocusChange: { notch.setKeepsOpen($0) },
-                                 tabs: features.deskTabs, showsMenu: false)
-                            .frame(height: AppModel.agentsHeight)
-                    }
+                    NightfallPane(app: app, notch: notch)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
@@ -129,8 +120,11 @@ struct WeeklyBoardPane: View {
                   label: { Image(systemName:"arrow.up.right.square") }
                   .buttonStyle(.plain).accessibilityLabel("전체 상황판 열기")
             }
-            WeeklyBoardWeb(home:home)
-                .clipShape(RoundedRectangle(cornerRadius:7))
+            TimelineView(.periodic(from: .now, by: 60)) { context in
+                WeeklyBoardWeb(home: home)
+                    .id(Calendar.current.startOfDay(for: context.date))
+                    .clipShape(RoundedRectangle(cornerRadius: 7))
+            }
         }
         .frame(maxWidth:.infinity,maxHeight:.infinity,alignment:.topLeading)
     }
@@ -155,43 +149,112 @@ struct WeeklyBoardWeb: NSViewRepresentable {
     func makeCoordinator() -> Coordinator { Coordinator() }
     static let adapt = #"""
     (() => {
-      const cal=document.querySelector('#flow #cal');
-      if(!cal){document.body.textContent='주간 달력을 찾을 수 없습니다.';return;}
-      cal.querySelector('.pastbar button[aria-expanded="false"]')?.click();
-      const weekList=[...cal.querySelectorAll('.week')];
-      if(!weekList.length){document.body.textContent='표시할 학기 일정이 없습니다.';return;}
-      const start=weekList.find(w=>w.querySelector('.bg.today')) || weekList.find(w=>w.querySelector('.bg:not(.past)')) || weekList.at(-1);
-      document.documentElement.dataset.theme='dark';
-      const root=document.createElement('div'); root.id='flow';
-      const range=document.createElement('div');range.className='range';root.append(range);
-      const head=cal.querySelector('.dow');root.append(head);
-      const scroll=document.createElement('div');scroll.id='weeks';scroll.setAttribute('aria-label','학기 주간 일정');
-      scroll.tabIndex=0;root.append(scroll);weekList.forEach(w=>scroll.append(w));
-      document.body.replaceChildren(root);
-      const css=document.createElement('style');css.textContent=`
-      :root{color-scheme:dark}html,body{margin:0!important;padding:0!important;width:100%;height:100%;overflow:hidden;background:var(--card)}
-      #flow{padding:0!important;margin:0!important;max-width:none!important;height:100%;display:flex;flex-direction:column}
-      #flow .dow{flex:none;background:var(--card)}#flow .dow div{padding:4px 3px;text-align:center;font:600 10px -apple-system,sans-serif}
-      #weeks{overflow:auto;flex:1;min-height:0;scroll-snap-type:y proximity;overscroll-behavior:contain}
-      #flow .week{box-sizing:border-box;min-height:100%;align-content:start;scroll-snap-align:start;background:var(--card)}
-      #flow .range{font:600 13px -apple-system,sans-serif;padding:8px 8px 5px;color:var(--ink)}
-      #flow .past-dim{opacity:.84}#flow .bg{min-height:100%}#flow .num{padding:4px 3px;font:600 13px -apple-system,sans-serif;gap:2px}
-      #flow .num .tag{font-size:8px;padding:0 2px}#flow .cell{padding:1px 2px;min-width:0}
-      #flow .ev{font:500 10px/1.3 -apple-system,sans-serif;overflow-wrap:anywhere}#flow .bar{font:600 10px/16px -apple-system,sans-serif;padding:0 3px}
-      `;document.head.append(css);
-      const current=weekList.findIndex(w=>w.querySelector('.bg.today'));
-      const firstDate = new Date();firstDate.setDate(firstDate.getDate()-firstDate.getDay()-current*7);
-      function label(){
-        const i=weekList.findLastIndex(w=>w.offsetTop-weekList[0].offsetTop<=scroll.scrollTop+3);
-        if(current<0){range.textContent='학기 일정';return;}
-        const day=new Date(firstDate);day.setDate(day.getDate()+Math.max(0,i)*7);
-        const end=new Date(day);end.setDate(end.getDate()+6);
-        const dateText=d=>(d.getMonth()+1)+'월 '+d.getDate()+'일';
-        range.textContent=dateText(day)+' – '+dateText(end)+(i===current?'  ·  이번 주':'');
+      const cal = document.querySelector('#flow #cal');
+      cal?.querySelector('.pastbar button[aria-expanded="false"]')?.click();
+      const source = Array.from(cal?.querySelectorAll('.week') || []);
+      if (!source.length) { document.body.textContent = '표시할 주간 일정이 없습니다.'; return; }
+      const make = (tag, cls, value) => {
+        const node = document.createElement(tag);
+        node.className = cls;
+        if (value) node.textContent = value;
+        return node;
+      };
+      const weekdays = ['일','월','화','수','목','금','토'];
+      const current = source.findIndex(w => w.querySelector('.bg.today'));
+      const upcoming = source.findIndex(w => w.querySelector('.bg:not(.past)'));
+      const initial = current >= 0 ? current : upcoming >= 0 ? upcoming : source.length - 1;
+      let month = 0;
+      const range = make('header','agenda-range');
+      const scroll = make('div','agenda-scroll');
+      scroll.tabIndex = 0;
+      scroll.setAttribute('aria-label','주간 일정');
+      const weeks = source.map((week, wi) => {
+        const section = make('section','agenda-week');
+        const numbers = [...week.querySelectorAll('.num')];
+        const cells = [...week.querySelectorAll('.cell')];
+        const bars = [...week.querySelectorAll('.bar')];
+        const dates = [];
+        numbers.forEach((number, index) => {
+          const day = number.firstChild.textContent.trim();
+          if (number.querySelector('.m')) month = parseInt(number.querySelector('.m').textContent, 10);
+          dates.push(month + '.' + day);
+          const today = !!number.querySelector('.tag');
+          const entries = [...bars.filter(bar => Number(bar.style.gridColumnStart) === index + 1),
+                           ...cells[index].querySelectorAll('.ev')];
+          if (!entries.length && !today) return;
+          const group = make('div',today ? 'agenda-day agenda-today' : 'agenda-day');
+          const date = make('div','agenda-date' + (today ? ' is-today' : ''), day + ' ' + weekdays[index]);
+          if (today) date.append(make('span','today-mark','오늘'));
+          group.append(date);
+          const list = make('ul','agenda-list');
+          for (const entry of entries) {
+            const raw = entry.textContent.trim();
+            const times = raw.match(/\b\d{1,2}:\d{2}(?:\s*[–~-]\s*\d{1,2}:\d{2})?/);
+            let title = raw.replace(/^[★✓✔]\s*/u,'').replace(/\s*[✓✔]\s*$/u,'');
+            // Parenthetical notes stay available in the tooltip and accessibility label.
+            title = title.replace(/\s+\(.*/, '').trim();
+            if (times) title = title.replace(times[0],'').trim();
+            const line = make('li','agenda-item');
+            line.title = entry.title || raw;
+            const mark = /[✓✔]\s*$/.test(raw) ? '✓' : entry.classList.contains('q') ? '?' : '';
+            if (mark) line.title += mark === '✓' ? ' · 완료' : ' · 미확정';
+            line.setAttribute('aria-label',line.title);
+            line.append(make('span','agenda-title',title || raw));
+            const end = Number(entry.style.gridColumnEnd) - 2;
+            const period = entry.classList.contains('bar') && end > index && end <= 6 ? '~ ' + weekdays[end] : '';
+            const detail = [times ? times[0] : period, mark].filter(Boolean).join('  ');
+            if (detail) line.append(make('span','agenda-time',detail));
+            list.append(line);
+          }
+          if (!entries.length) list.append(make('li','agenda-empty','일정 없음'));
+          group.append(list);section.append(group);
+        });
+        if (!section.childElementCount) section.append(make('div','agenda-empty','일정 없음'));
+        section.dataset.label = dates[0] + ' – ' + dates.at(-1) + (wi === current ? '  ·  이번 주' : '');
+        return section;
+      });
+      scroll.append(...weeks);
+      let pinned = scroll.querySelector('.agenda-today');
+      let anchor;
+      if (pinned) {
+        // Keep the date's chronological scroll position without repeating its entries.
+        anchor = make('div','agenda-anchor');
+        pinned.replaceWith(anchor);
+      } else {
+        const now = new Date();
+        pinned = make('div','agenda-day agenda-today');
+        const date = make('div','agenda-date is-today',now.getDate() + ' ' + weekdays[now.getDay()]);
+        date.append(make('span','today-mark','오늘'));
+        pinned.append(date,make('div','agenda-empty','상황판 기간 밖'));
+      }
+      document.body.replaceChildren(pinned,range,scroll);
+      const css = document.createElement('style');
+      css.textContent = `
+        :root{color-scheme:dark}
+        html,body{margin:0!important;padding:0!important;max-width:none!important;width:100%;height:100%;overflow:hidden;background:#0d1536!important}
+        body{display:flex;flex-direction:column;color:#eee;font:12px/1.4 -apple-system,BlinkMacSystemFont,sans-serif}
+        .agenda-range{flex:none;position:static;padding:6px 10px;color:#c6c6c6;font:600 11px/15px -apple-system,sans-serif;border-bottom:1px solid #2b2b2b;background:none}
+        .agenda-scroll{overflow-y:auto;flex:1;min-height:0;overscroll-behavior:contain;position:relative}
+        .agenda-week{display:block;min-height:100%;box-sizing:border-box;margin:0;padding:0 10px 5px;background:none}
+        .agenda-day{display:grid;grid-template-columns:43px minmax(0,1fr);gap:6px;padding:3px 0;border-bottom:1px solid #242424}
+        .agenda-today{box-sizing:border-box;flex:none;margin:4px 5px 2px;padding:3px 4px;border:1px solid #ff605c;border-radius:5px;max-height:45%;overflow-y:auto}
+        .agenda-anchor{height:0}
+        .agenda-date{font-size:11px;font-weight:550;color:#a5a5a5;line-height:19px;font-variant-numeric:tabular-nums}
+        .is-today{color:#fff}.today-mark{display:block;color:#cecece;font-size:9px;line-height:10px}
+        .agenda-list{list-style:none;margin:0;padding:0;min-width:0}
+        .agenda-item{display:flex;align-items:baseline;gap:8px;color:#eee;line-height:19px;margin:0;padding:0}
+        .agenda-title{min-width:0;flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+        .agenda-time{flex:none;color:#aeaeae;white-space:nowrap;font-size:10px;font-variant-numeric:tabular-nums}
+        .agenda-empty{color:#969696;font-size:11px;line-height:19px}
+      `;
+      document.head.append(css);
+      function label() {
+        const index = weeks.findLastIndex(w => w.offsetTop <= scroll.scrollTop + 2);
+        range.textContent = weeks[Math.max(index,0)].dataset.label;
       }
       scroll.addEventListener('scroll',label,{passive:true});
-      window.jarvisCurrentWeek=()=>{scroll.scrollTop=start.offsetTop-weekList[0].offsetTop;label()};
-      requestAnimationFrame(()=>requestAnimationFrame(window.jarvisCurrentWeek));
+      window.jarvisCurrentWeek = () => { scroll.scrollTop = (anchor || weeks[initial]).offsetTop; label(); };
+      requestAnimationFrame(() => requestAnimationFrame(window.jarvisCurrentWeek));
     })()
     """#
     func makeNSView(context: Context) -> WKWebView {
