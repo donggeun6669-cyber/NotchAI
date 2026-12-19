@@ -25,37 +25,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Put the panel on screen before anything reads files: if a read waits on a macOS privacy
         // prompt, the notch is already there (and the prompt has an app with a window to show for).
         let controller = NotchWindowController(app: app)
-        // The 결재 panel beside the open notch (2026-11-01 5차 · 6차). Its height comes from a copy of
-        // its content laid out without scrolling, measured a few times a second while it is up.
-        let approvals = app.approvals
-        let measure = NSHostingView(rootView: ApprovalSidePanel(approvals: approvals, scrolls: false))
-        var measured: (at: Date, height: CGFloat) = (.distantPast, 0)
-        controller.beside = NotchBeside(
-            width: ApprovalSidePanel.width,
-            isWanted: { approvals.wantsPanel },
-            contentHeight: {
-                if Date.now.timeIntervalSince(measured.at) > 0.25 {
-                    measure.rootView = ApprovalSidePanel(approvals: approvals, scrolls: false)
-                    measure.layoutSubtreeIfNeeded()
-                    measured = (.now, measure.fittingSize.height)
-                }
-                return measured.height
-            },
-            makeView: {
-                let hosting = NSHostingView(rootView: ApprovalSidePanel(approvals: approvals))
-                hosting.sizingOptions = []
-                return hosting
-            })
-        // `open NotchAI.app --args -startExpanded YES` keeps the panel open (for screenshots / debugging).
         controller.show(startExpanded: UserDefaults.standard.bool(forKey: "startExpanded"))
         notchController = controller
         app.onCatClick = { [weak controller] screen in controller?.toggle(on: screen) }
         app.start()
+        if CommandLine.arguments.contains("--lecture-live") { LiveLecture.shared.open(app) }
         desktop = NightPaperPanel(schedule: app.schedule)
         Logger(subsystem: "com.dongeun.NotchAI", category: "permissions")
             .info("accessibility (media keys) allowed: \(MediaKeys.isAllowed, privacy: .public)")
         // `open NotchAI.app --args -requestPermissions YES` shows all permission prompts at once.
         if UserDefaults.standard.bool(forKey: "requestPermissions") { Permissions.requestAll() }
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if app.recorder.isBusy {
+            let alert = NSAlert()
+            alert.messageText = "녹음을 먼저 마쳐 주세요."
+            alert.informativeText = "노치에서 녹음을 정지하고 저장이 끝난 뒤 종료할 수 있어요."
+            alert.runModal()
+            return .terminateCancel
+        }
+        guard LiveLecture.shared.busy else { return .terminateNow }
+        LiveLecture.shared.quitAfterSave = true
+        LiveLecture.shared.stop()
+        return .terminateLater
     }
 
     func applicationWillTerminate(_ notification: Notification) {

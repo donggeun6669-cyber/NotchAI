@@ -57,7 +57,7 @@ final class ScheduleService: CalendarSource {
 
     var notice: CalendarNotice? {
         if fileMissing {
-            return CalendarNotice(text: "일정 파일 없음", help: Self.dataURL.path)
+            return CalendarNotice(text: "일정 읽기 실패", help: Self.dataURL.path)
         }
         if isStale {
             return CalendarNotice(text: "오래된 자료", help: "상황판 동기화(sync_all.py)가 하루 넘게 돌지 않았습니다")
@@ -78,7 +78,8 @@ final class ScheduleService: CalendarSource {
     }
 
     @ObservationIgnored private var directoryWatch: DispatchSourceFileSystemObject?
-    @ObservationIgnored private var lastCheck = Date.distantPast
+    private(set) var watchFailed = false
+    @ObservationIgnored private var openingWatch = false
     @ObservationIgnored private var needsRead = false
     @ObservationIgnored private var isStarted = false
 
@@ -86,8 +87,6 @@ final class ScheduleService: CalendarSource {
         guard !isStarted else { return }
         isStarted = true
         reminders.start()
-        watchDirectory()
-        lastCheck = .now
         poll()
     }
 
@@ -130,13 +129,15 @@ final class ScheduleService: CalendarSource {
     // Both the board and the one-minute TD export replace the file atomically.
     // Watch its directory so replacing the inode does not break the subscription.
     private func watchDirectory() {
-        guard directoryWatch == nil else { return }
+        guard directoryWatch == nil, !openingWatch, !watchFailed, !fileMissing else { return }
+        openingWatch = true
         let path = Self.dataURL.deletingLastPathComponent().path
         Task.detached(priority: .utility) { [weak self] in
             let fd = open(path, O_EVTONLY | O_CLOEXEC)
-            guard fd >= 0 else { return }
             await MainActor.run {
-                guard let self, self.directoryWatch == nil else { close(fd); return }
+                self?.openingWatch = false
+                guard fd >= 0 else { self?.watchFailed = true; return }
+                guard let self, self.directoryWatch == nil, !self.fileMissing, !self.watchFailed else { close(fd); return }
                 let source = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd,
                     eventMask: [.write, .rename, .delete, .revoke], queue: .main)
                 source.setCancelHandler { close(fd) }
@@ -146,6 +147,8 @@ final class ScheduleService: CalendarSource {
                         if !watch.data.intersection([.delete, .rename, .revoke]).isEmpty {
                             watch.cancel()
                             self.directoryWatch = nil
+                            self.watchFailed = true
+                            return
                         }
                         self.poll()
                     }
@@ -157,16 +160,17 @@ final class ScheduleService: CalendarSource {
         }
     }
 
-    // The existing app clock is only a fallback after wake, permissions changes or a lost watch.
-    func maintenance(now: Date = .now) {
-        guard isStarted, abs(now.timeIntervalSince(lastCheck)) >= 60 else { return }
-        lastCheck = now
-        watchDirectory()
+    // Reading is attempted once on launch. A denied read never schedules another one.
+    func retrySchedule() {
+        watchFailed = false
+        fileMissing = false
+        lastModified = nil
         poll()
     }
 
     func poll() {
         reminders.poll()
+        guard !fileMissing, !watchFailed else { return }
         guard !isReading else { needsRead = true; return }
         isReading = true
         let known = lastModified
@@ -180,7 +184,14 @@ final class ScheduleService: CalendarSource {
                 defer {
                     if self.needsRead { self.needsRead = false; self.poll() }
                 }
-                self.fileMissing = modified == nil
+                if modified == nil || (modified != known && data == nil) {
+                    self.fileMissing = true
+                    self.needsRead = false
+                    self.directoryWatch?.cancel()
+                    self.directoryWatch = nil
+                    return
+                }
+                self.watchDirectory()
                 guard let modified, modified != known else { return }
                 guard let parsed, parsed.updated != nil else { return }
                 self.lastModified = modified

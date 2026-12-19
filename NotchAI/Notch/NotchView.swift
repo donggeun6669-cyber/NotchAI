@@ -38,6 +38,9 @@ struct NotchView: View {
                 CollapsedNotchView(app: app, notchWidth: geometry.notchRect.width, height: geometry.notchHeight,
                                    wingWidth: model.currentWing,
                                    narrow: narrow)
+                if !model.isExpanded && LiveLecture.shared.busy {
+                    LectureCaption(live: LiveLecture.shared)
+                }
                 if model.isExpanded {
                     ExpandedNotchView(app: app, notch: model)
                         .transition(.opacity.combined(with: .move(edge: .top)))
@@ -50,14 +53,11 @@ struct NotchView: View {
         .contentShape(Rectangle())
         .onTapGesture { model.expand() }
         .contextMenu {
+            if app.recorder.mode != .onlineMuted {
+            Button(LiveLecture.shared.captionsWanted ? "실시간 자막 끄기" : "실시간 자막 켜기") { LiveLecture.shared.toggleCaptions() }
+            Button("강의 상세 보기") { LiveLecture.shared.open(app) }
+            }
             Button("Quit NotchAI") { NSApp.terminate(nil) }
-        }
-        .onChange(of: model.isExpanded) { _, open in
-            // The 결재 panel closes with the notch; it opens again only with 「보기」.
-            guard open else { app.approvals.dismiss(); return }
-            // The job list and the conversation should be fresh when they are seen.
-            app.jarvis.wantJobs()
-            Task { await app.chat.open() }
         }
         .animation(.spring(response: 0.35, dampingFraction: 0.86), value: model.isExpanded)
         .animation(.spring(response: 0.4, dampingFraction: 0.9), value: compact)

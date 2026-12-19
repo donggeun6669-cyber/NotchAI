@@ -9,6 +9,7 @@ struct RecordPanel: View {
     let accent: Color
     /// Something for the header's right end beside the folder button (NotchAI's `…` menu).
     var accessory: AnyView?
+    @AppStorage("notch.unmutedSource") private var previousInput: RecorderService.Mode = .onlineSpeakers
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -20,6 +21,24 @@ struct RecordPanel: View {
                     Circle().fill(NotchPalette.red).frame(width: 6, height: 6)
                 }
                 Spacer(minLength: 0)
+                Toggle("무음 녹음",isOn:Binding(
+                    get:{ recorder.mode == .onlineMuted },
+                    set:{ on in
+                        if on {
+                            previousInput = recorder.mode
+                            #if !NOTCH_DESK
+                            LiveLecture.shared.captionsWanted = false
+                            #endif
+                            recorder.mode = .onlineMuted
+                        } else { recorder.mode = previousInput == .onlineMuted ? .onlineSpeakers : previousInput }
+                    }))
+                    .toggleStyle(.switch).controlSize(.mini).font(.system(size:10.5))
+                    #if NOTCH_DESK
+                    .disabled(recorder.isBusy)
+                    #else
+                    .disabled(recorder.isBusy || LiveLecture.shared.busy)
+                    #endif
+                    .help("스피커와 에어팟으로 재생하지 않고 맥 소리만 녹음합니다.")
                 Button {
                     NSWorkspace.shared.open(RecorderService.folder)
                 } label: {
@@ -51,53 +70,25 @@ struct RecordPanel: View {
 
     // MARK: Situations
 
-    private static func shortLabel(_ mode: RecorderService.Mode) -> String {
-        switch mode {
-        case .classroom: "강의실"
-        case .onlineSpeakers: "스피커"
-        case .onlineAirPods: "에어팟"
-        case .onlineMuted: "무음"
-        }
-    }
-
     private var modeGrid: some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: 5), GridItem(.flexible(), spacing: 5)], spacing: 5) {
-            ForEach(RecorderService.Mode.allCases) { mode in
+        HStack(spacing: 5) {
+            ForEach([RecorderService.Mode.onlineSpeakers,.classroom,.onlineAirPods]) { mode in
                 let selected = recorder.mode == mode
-                Button {
-                    recorder.mode = mode
-                } label: {
-                    HStack(spacing: 6) {
-                        Image(systemName: mode.symbol)
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundStyle(selected ? accent : .white.opacity(0.45))
-                            .frame(width: 16)
-                        VStack(alignment: .leading, spacing: 0) {
-                            Text(Self.shortLabel(mode))
-                                .font(.system(size: 11, weight: .semibold, design: .rounded))
-                                .foregroundStyle(.white.opacity(selected ? 0.96 : 0.68))
-                            Text(mode == .classroom ? "주변 소리" : "맥 소리")
-                                .font(.system(size: 8.5))
-                                .foregroundStyle(.white.opacity(selected ? 0.5 : 0.3))
-                        }
-                        Spacer(minLength: 0)
+                Button { recorder.mode = mode } label: {
+                    VStack(spacing: 5) {
+                        Image(systemName: mode.symbol).font(.system(size:15,weight:.medium))
+                        Text(mode.label).font(.system(size:11,weight:.semibold))
                     }
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 5)
-                    .background {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(.white.opacity(selected ? 0.11 : 0.045))
-                            .overlay {
-                                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .stroke(selected ? accent.opacity(0.75) : .white.opacity(0.07), lineWidth: 1)
-                            }
-                    }
-                    .contentShape(RoundedRectangle(cornerRadius: 8))
+                    .foregroundStyle(selected ? accent : Color.white.opacity(0.75))
+                    .frame(maxWidth:.infinity).frame(height:51)
+                    .background(RoundedRectangle(cornerRadius:9).fill(selected ? accent.opacity(0.13) : Color.white.opacity(0.055)))
+                    .overlay(RoundedRectangle(cornerRadius:9).stroke(selected ? accent.opacity(0.7) : .clear))
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .disabled(recorder.isBusy)
-                .opacity(recorder.isBusy && !selected ? 0.32 : 1)
-                .help(mode.label + " — " + mode.explanation)
+                .disabled(recorder.isBusy || recorder.mode == .onlineMuted)
+                .opacity((recorder.isBusy && !selected) || recorder.mode == .onlineMuted ? 0.45 : 1)
+                .help(mode.explanation)
             }
         }
     }

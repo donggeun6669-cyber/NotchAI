@@ -3,7 +3,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 import WebKit
 
-/// Weekly DEAN board and live Jarvis status share one panel.
+/// The schedule and live lecture controls share the expanded notch.
 struct ExpandedNotchView: View {
     @Bindable var app: AppModel
     let notch: NotchViewModel
@@ -13,7 +13,7 @@ struct ExpandedNotchView: View {
     private var accent: Color { NotchPalette.gold }
     private var features: NotchFeatures { app.features }
 
-    private var hasLeft: Bool { app.jarvis.isEnabled || features.hasLeftColumn }
+    private var hasLeft: Bool { true }
     var body: some View {
         VStack(spacing: MonitorStrip.gap) {
             columns
@@ -55,7 +55,7 @@ struct ExpandedNotchView: View {
         }
     }
 
-    /// Jarvis (or the calendar) on the left, the recorder and the sites on the right.
+    /// Today and weekly views on the left, recording controls and captions on the right.
     private var columns: some View {
         HStack(alignment: .top, spacing: 14) {
             if hasLeft {
@@ -68,32 +68,13 @@ struct ExpandedNotchView: View {
             }
 
             VStack(alignment: .leading, spacing: AppModel.sectionSpacing) {
-                if app.jarvis.isEnabled {
-                    VStack(alignment: .leading, spacing: 7) {
-                        HStack {
-                            Text("Jarvis").font(.headline)
-                            Spacer()
-                            Text(JarvisPane.stateLine(app.jarvis.connection))
-                                .font(.caption2).foregroundStyle(.secondary).lineLimit(1)
-                        }
-                        if let room = app.jarvis.workroom {
-                            Text("진행  \(room.active)     검토  \(room.review)     완료  \(room.done)")
-                                .monospacedDigit().font(.caption)
-                            Button { app.jarvis.openApp() } label: {
-                                Label(room.handoff?.status == "done" ? "\(room.handoff?.project ?? "최근") 결과 열기" : "작업실 열기",
-                                      systemImage:"arrow.up.right.square")
-                            }.buttonStyle(.plain).font(.caption.weight(.semibold))
-                        } else {
-                            Button("작업실 열기") { app.jarvis.openApp() }.buttonStyle(.plain).font(.caption)
-                        }
-                    }
-                    Divider().overlay(.white.opacity(0.1))
-                }
                 RecordPanel(recorder: app.recorder, accent: accent, accessory: AnyView(MoreMenu(app: app)))
-                if features.isOn(.launcher) {
-                    Divider().overlay(.white.opacity(0.1))
-                    SitesPane(launcher: app.launcher)
-                        .frame(maxHeight: hasLeft ? .infinity : AppModel.launcherHeight, alignment: .top)
+                Divider().overlay(.white.opacity(0.12))
+                if app.recorder.mode == .onlineMuted {
+                    Label("무음 녹음 · 자막 및 강의 연결 꺼짐",systemImage:"speaker.slash.fill")
+                        .font(.caption).foregroundStyle(.secondary)
+                } else {
+                    NotchLectureControl(live: LiveLecture.shared, recorder: app.recorder)
                 }
                 if hasLeft { Spacer(minLength: 0) }
                 if features.isOn(.agents) {

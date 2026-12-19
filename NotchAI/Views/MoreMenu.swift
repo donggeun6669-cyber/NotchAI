@@ -13,6 +13,8 @@ struct MoreMenu: View {
 
     var body: some View {
         Menu {
+            if app.recorder.mode != .onlineMuted { Button("강의 상세 보기") { LiveLecture.shared.open(app) } }
+            Divider()
             Toggle("별밤 바탕화면 위젯", isOn: Binding(get: { !hidden }, set: { NightPaperPanel.show($0) }))
             Button("위젯 위치 초기화") { NightPaperPanel.show(true, reset: true) }
             Section("노치에 보이기") {
@@ -22,25 +24,6 @@ struct MoreMenu: View {
                         set: { app.features.set(feature, $0) }))
                 }
             }
-            Button(app.jarvis.isEnabled ? "Jarvis 주소… (\(app.jarvis.baseURL?.host ?? ""))" : "Jarvis 연결하기…") {
-                JarvisAddressPrompt.ask(app.jarvis)
-                app.resizePanels()
-                app.updateTalkKey()
-                NSApp.deactivate()
-            }
-            if app.jarvis.isEnabled {
-                Picker("말 걸기 단축키 (누르고 있는 동안)", selection: Binding(
-                    get: { JarvisTalkKey.current },
-                    set: { JarvisTalkKey.current = $0; app.updateTalkKey() })) {
-                    ForEach(JarvisTalkKey.allCases) { key in
-                        Text(key.label).tag(key)
-                    }
-                }
-                if app.talkKeyOutcome == .taken {
-                    Text("이 단축키는 다른 앱이 쓰고 있어요 · 다른 키를 골라 주세요")
-                }
-            }
-            Divider()
             if app.features.isOn(.agents),
                let claude = app.providers.first(where: { $0.kind == .claude }) as? ClaudeProvider {
                 Picker("Claude model", selection: Binding(get: { claude.model }, set: { claude.model = $0 })) {

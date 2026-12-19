@@ -1,5 +1,5 @@
 #!/bin/zsh
-# Build NotchAI and (re)launch it.
+# Build NotchAI and launch it.
 #   scripts/run.sh            build and launch from build/
 #   scripts/run.sh install    build, copy to ~/Applications, launch from there
 #   scripts/run.sh expanded   launch with the panel pinned open (screenshots / debugging)
@@ -44,6 +44,13 @@ if [[ "${1:-}" == "test" ]]; then
   exit 0
 fi
 
+ensure_stopped() {
+  if pgrep -x NotchAI >/dev/null; then
+    echo "NotchAI가 실행 중입니다. 녹음을 마치고 앱을 종료한 뒤 다시 실행하세요." >&2
+    exit 1
+  fi
+}
+ensure_stopped
 if xcode_build 2>/dev/null; then
   APP=build/Build/Products/Release/NotchAI.app
 else
@@ -66,6 +73,10 @@ else
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSUIElement</key><true/>
+<key>LectureLiveVersion</key><string>0.6.2</string>
+<key>NSAudioCaptureUsageDescription</key><string>강의 모드에서 맥 재생음을 녹음하고 실시간 자막을 만듭니다.</string>
+<key>NSDocumentsFolderUsageDescription</key><string>오늘 일정과 상황판을 읽고, 강의 녹음과 자막을 문서 폴더에 저장합니다.</string>
+<key>NSSpeechRecognitionUsageDescription</key><string>강의 자막을 만들기 위해 음성을 인식합니다.</string>
 <key>NSAppleEventsUsageDescription</key><string>지금 재생 중인 음악과 크롬에서 보고 있는 페이지를 읽기 위해 사용합니다.</string>
 <key>NSMicrophoneUsageDescription</key><string>강의실 소리를 녹음할 때와, Jarvis에게 말을 걸 때(누르고 있는 동안)만 마이크를 써요.</string>
 <key>NSRemindersFullAccessUsageDescription</key><string>노치 달력의 오늘 할 일을 미리 알림 「오늘 할 일」 목록에서 바로 읽습니다. 할 일은 이 맥 밖으로 나가지 않습니다.</string>
@@ -75,8 +86,7 @@ PLIST
   codesign -s "${IDENTITY:--}" --force "$APP" >/dev/null
 fi
 
-pkill -x NotchAI 2>/dev/null || true
-sleep 0.3
+ensure_stopped
 
 case "${1:-}" in
   install)

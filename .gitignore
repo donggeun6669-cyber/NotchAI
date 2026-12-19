@@ -4,3 +4,10 @@ build/
 xcuserdata/
 Vendor/mediaremote-adapter/build/
 dist/
+test-out/
+*.live.txt
+Lecture-Recordings/
+LiveStudy/
+*.m4a
+*.mov
+.lecture-on-*

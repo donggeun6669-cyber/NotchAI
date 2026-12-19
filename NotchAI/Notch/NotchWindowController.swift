@@ -136,7 +136,9 @@ final class NotchWindowController {
         // Narrow unless the app has something that needs words (2026-10-19, 동근님: 「괜히 길어지면
         // 불편」): in NotchAI only a recording's clock or a failed recording (2026-11-01).
         model.isCompact = { [app] in app.collapsedIsNarrow }
+        #if !NOTCH_DESK
         model.isClock = { [app] in app.collapsedIsClock }
+        #endif
 
         let hosting = NSHostingView(rootView: NotchView(model: model, app: app))
         hosting.sizingOptions = []         // the window frame comes from NotchGeometry, not SwiftUI
@@ -195,7 +197,9 @@ final class NotchWindowController {
             target.model.expand()
             watchClickAway()
         }
+        #if !NOTCH_DESK
         app.monitor.setStripVisible(screens.contains { $0.model.isExpanded })
+        #endif
         scheduleMouseTimer(Self.fastInterval)
     }
 
@@ -238,7 +242,9 @@ final class NotchWindowController {
             }
         }
         let anyOpen = screens.contains { $0.model.isExpanded }
+        #if !NOTCH_DESK
         app.monitor.setStripVisible(anyOpen)
+        #endif
         if !anyOpen, clickAway != nil { stopClickAway() }
         let wanted = near ? Self.fastInterval : Self.slowInterval
         if wanted != mouseInterval { scheduleMouseTimer(wanted) }

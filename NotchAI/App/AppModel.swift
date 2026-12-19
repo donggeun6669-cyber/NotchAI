@@ -45,16 +45,16 @@ final class AppModel {
     /// A recording is on (or being checked or closed), or the last one failed and has not been
     /// dismissed: the wings widen for its clock or its warning. Otherwise they stay narrow.
     var collapsedIsNarrow: Bool {
-        !recorder.isBusy && !recorder.needsAttention && approvals.pill == nil && !voice.showsInStrip
+        !recorder.isBusy && !recorder.needsAttention
     }
 
     /// The recorder is all the wings have to show: narrower, so the menu bar's temperature stays
     /// readable (2026-11-02). The 결재 pill and Jarvis's words still get the full width.
     var collapsedIsClock: Bool {
-        !collapsedIsNarrow && approvals.pill == nil && !voice.showsInStrip
+        !collapsedIsNarrow
     }
 
-    var notchLayout: NotchLayout { Self.layout(features: features, jarvis: jarvis.isEnabled) }
+    var notchLayout: NotchLayout { Self.layout(features: features, jarvis: true) }
 
     @ObservationIgnored private var pollTimer: Timer?
     @ObservationIgnored private var started: Set<NotchFeatures.Feature> = []
@@ -63,7 +63,7 @@ final class AppModel {
          features: NotchFeatures = NotchFeatures()) {
         self.providers = providers
         self.features = features
-        let desk = DeskModel()
+        let desk = DeskModel(recorder: RecorderService(macSound: .systemTap))
         self.desk = desk
         let jarvis = JarvisService()
         self.jarvis = jarvis
@@ -71,7 +71,7 @@ final class AppModel {
         approvals = JarvisApprovals(jarvis: jarvis)
         jarvis.onApprovalCount = { [weak approvals] count in approvals?.countChanged(to: count) }
         let holdKey = { JarvisTalkKey.current.combo?.flags ?? [] }
-        voice = JarvisVoice(jarvis: jarvis, chat: chat, isRecording: { [weak desk] in desk?.recorder.isBusy ?? false },
+        voice = JarvisVoice(jarvis: jarvis, chat: chat, isRecording: { [weak desk] in (desk?.recorder.isBusy ?? false) || (desk?.recorder.lectureBusy ?? false) },
                             modifiersDown: { NSEvent.modifierFlags.isSuperset(of: holdKey()) })
     }
 
@@ -93,10 +93,9 @@ final class AppModel {
         schedule.start()
         for feature in features.enabled { switched(feature, on: true, resize: false) }
         if !features.deskTabs.contains(desk.tab), let first = features.deskTabs.first { desk.tab = first }
-        jarvis.start()   // polls on its own clock, with its own back-off
+        LiveLecture.shared.bind(self)
         monitor.onCPU = { [weak self] cpu in self?.cat?.update(cpu: cpu) }
         updateMonitor()
-        updateTalkKey()
         pollAll()
         let timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.pollAll() }
@@ -152,11 +151,12 @@ final class AppModel {
 
     private func pollAll() {
         recorder.poll()
+        LiveLecture.shared.reportInput()
         if features.isOn(.agents) { providers.forEach { $0.poll() } }
         if features.isOn(.music) { desk.music.poll() }
         if features.isOn(.clips) { desk.clipboard.poll() }
         if features.isOn(.timer) { desk.focus.poll() }
-        schedule.maintenance()
+        schedule.reminders.poll()
     }
 
     // MARK: Sizes
@@ -165,7 +165,7 @@ final class AppModel {
     /// calendar was, the recorder and the sites on the right — the size it had before. Without
     /// Jarvis or anything else for the left, just the right column.
     static let panelSize = CGSize(width: 850, height: 408)
-    static let rightColumnWidth: CGFloat = 236
+    static let rightColumnWidth: CGFloat = 263
     static let panelPadding = (horizontal: CGFloat(18), top: CGFloat(6), bottom: CGFloat(12))
     static let sectionSpacing: CGFloat = 8
     /// The compact recorder: the four situations, the device, the 3-second check.

@@ -27,8 +27,8 @@ final class RecorderService: NSObject {
         var label: String {
             switch self {
             case .classroom: "강의실"
-            case .onlineSpeakers: "온라인 · 스피커"
-            case .onlineAirPods: "온라인 · 에어팟"
+            case .onlineSpeakers: "맥 소리"
+            case .onlineAirPods: "에어팟"
             case .onlineMuted: "온라인 · 무음"
             }
         }
@@ -143,7 +143,17 @@ final class RecorderService: NSObject {
     /// Where the sound goes back to if the app dies while the muted preset holds the output.
     private static let restoreOutputKey = "recorderRestoreOutputUID"
 
-    private(set) var phase: Phase = .idle
+    @ObservationIgnored var recordingChanged: ((Bool) -> Void)?
+    @ObservationIgnored let captions = CaptionRelay()
+    @ObservationIgnored private let captionOutput = AVCaptureAudioDataOutput()
+    var activeFile: URL? { pendingFinalURL }
+    var supportsCaptions: Bool { usesSystemTap || captionOutput.connection(with: .audio) != nil }
+    private(set) var phase: Phase = .idle {
+        didSet {
+            let wasRunning = oldValue == .checkingInput || oldValue == .recording
+            if wasRunning != isRunning { recordingChanged?(isRunning) }
+        }
+    }
     private(set) var startedAt: Date?
     private(set) var elapsed: TimeInterval = 0
     /// Time the Mac spent asleep (lid closed) during the current or last take. Nothing can be
@@ -198,7 +208,8 @@ final class RecorderService: NSObject {
         if isListeningDeviceMissing { return mode == .onlineAirPods ? .noAirPods : .noSpeakers }
         return nil
     }
-    var canStart: Bool { !isBusy && readinessTrouble == nil }
+    var lectureBusy = false
+    var canStart: Bool { !lectureBusy && !isBusy && readinessTrouble == nil }
 
     private let session = AVCaptureSession()
     /// A *movie* output, not an audio one: only this writes in fragments (every 10s by default),
@@ -216,6 +227,7 @@ final class RecorderService: NSObject {
     private var pendingTake: Take?
     private var keepPendingFile = true
     private var troubleAfterFinish: Trouble?
+    var inputQuietFor: TimeInterval { silentSince.map { Date.now.timeIntervalSince($0) } ?? 0 }
     private var silentSince: Date?
     private let folderURL: URL
     let macSound: MacSound
@@ -241,16 +253,7 @@ final class RecorderService: NSObject {
         AudioDevices.removeStaleAggregates()
         restoreOutputAfterCrash()
         reloadDevices()
-        // Off the main thread at launch: reading the recordings folder once kept the notch from
-        // appearing for half a minute after an update (2026-11-01, the app waited inside `open`).
-        let folder = folderURL
-        Task.detached(priority: .utility) { [weak self] in
-            let takes = RecorderService.recentTakes(in: folder)
-            await MainActor.run {
-                guard let self, self.recents.isEmpty else { return }
-                self.recents = takes
-            }
-        }
+        // The recordings tab loads history on demand. Do not request Documents at launch.
     }
 
     // MARK: - Devices
@@ -331,7 +334,7 @@ final class RecorderService: NSObject {
     }
 
     func start() {
-        guard !isBusy else { return }
+        guard !lectureBusy, !isBusy else { return }
         trouble = nil
         lastCheck = nil
         silenceAlarm = false
@@ -428,6 +431,7 @@ final class RecorderService: NSObject {
     }
 
     private func beginRecording() {
+        guard !lectureBusy else { return }
         if usesSystemTap {
             beginSystemTapRecording()
             return
@@ -452,7 +456,11 @@ final class RecorderService: NSObject {
                 return
             }
             session.addInput(input)
-            if session.outputs.isEmpty, session.canAddOutput(output) { session.addOutput(output) }
+            if !session.outputs.contains(output), session.canAddOutput(output) { session.addOutput(output) }
+            if recordingChanged != nil, !session.outputs.contains(captionOutput), session.canAddOutput(captionOutput) {
+                session.addOutput(captionOutput)
+                captionOutput.setSampleBufferDelegate(captions, queue: captions.queue)
+            }
             session.commitConfiguration()
 
             // Without this the movie output writes uncompressed PCM — 29MB for 38 seconds, and
@@ -510,7 +518,9 @@ final class RecorderService: NSObject {
             let finalURL = Self.availableURL(
                 in: folderURL, filename: Self.filename(at: .now, mode: mode))
             let url = Self.captureURL(for: finalURL)
-            let capture = SystemAudioCapture(muted: mode == .onlineMuted, clockUID: clock.uid, url: url)
+            let capture = SystemAudioCapture(muted: mode == .onlineMuted, clockUID: clock.uid, url: url) { [captions] data, rate in
+                captions.forward(data, rate: rate)
+            }
             try capture.start()
             systemCapture = capture
 

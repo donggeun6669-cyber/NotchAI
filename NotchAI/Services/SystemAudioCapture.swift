@@ -35,6 +35,7 @@ final class SystemAudioCapture: @unchecked Sendable {
     /// Prefix shared with every other aggregate the recorder makes, so a crash leftover is found.
     static let aggregateName = "\(AudioDevices.aggregatePrefix) 맥 소리"
 
+    private let listen: (@Sendable ([Float], Double) -> Void)?
     private let muted: Bool
     private let clockUID: String
     private let url: URL
@@ -67,7 +68,8 @@ final class SystemAudioCapture: @unchecked Sendable {
     /// - Parameters:
     ///   - muted: keep the sound out of the speakers while recording (the 「무음」 preset).
     ///   - clockUID: the output device that drives the recording clock — where the user listens.
-    init(muted: Bool, clockUID: String, url: URL) {
+    init(muted: Bool, clockUID: String, url: URL, listen: (@Sendable ([Float], Double) -> Void)? = nil) {
+        self.listen = listen
         self.muted = muted
         self.clockUID = clockUID
         self.url = url
@@ -124,7 +126,7 @@ final class SystemAudioCapture: @unchecked Sendable {
             throw Failure.aggregate(status)
         }
 
-        try startWriter()
+        do { try startWriter() } catch { stopDevices(); throw error }
 
         let channels = Int(max(1, tapFormat.mChannelsPerFrame))
         let interleaved = tapFormat.mFormatFlags & kAudioFormatFlagIsNonInterleaved == 0
@@ -193,6 +195,13 @@ final class SystemAudioCapture: @unchecked Sendable {
 
     /// AAC mono at the tap's own rate, in a QuickTime movie flushed every ten seconds — the same
     /// file shape the microphone path produces, so the m4a export and checks are unchanged.
+    // A test can drive the same file writer without opening a tap or recording private audio.
+    func beginExample(rate: Double) throws {
+        sampleRate = rate
+        try startWriter()
+    }
+    func exampleChunk(_ data: [Float]) { writeQueue.sync { append(data) } }
+    private(set) var rawAudio = false
     private func startWriter() throws {
         var mono = AudioStreamBasicDescription(
             mSampleRate: sampleRate, mFormatID: kAudioFormatLinearPCM,
@@ -210,17 +219,31 @@ final class SystemAudioCapture: @unchecked Sendable {
         format = description
 
         do {
-            let writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+            var writer = try AVAssetWriter(outputURL: url, fileType: .mov)
             writer.movieFragmentInterval = CMTime(seconds: 10, preferredTimescale: 1)
             var settings = RecorderService.audioSettings()
             settings[AVSampleRateKey] = sampleRate
-            let input = AVAssetWriterInput(mediaType: .audio, outputSettings: settings,
+            var input = AVAssetWriterInput(mediaType: .audio, outputSettings: settings,
                                            sourceFormatHint: description)
             input.expectsMediaDataInRealTime = true
             guard writer.canAdd(input) else { throw Failure.writer("입력을 붙일 수 없습니다") }
             writer.add(input)
-            guard writer.startWriting() else {
-                throw Failure.writer(writer.error?.localizedDescription ?? "시작 실패")
+            if !writer.startWriting() {
+                let why = writer.error?.localizedDescription ?? "시작 실패"
+                guard listen != nil else { throw Failure.writer(why) }
+                // Only a newly created, empty output from this writer is eligible for replacement.
+                if FileManager.default.fileExists(atPath: url.path) {
+                    guard (try url.resourceValues(forKeys: [.fileSizeKey])).fileSize == 0 else { throw Failure.writer(why) }
+                    try FileManager.default.removeItem(at: url)
+                }
+                writer = try AVAssetWriter(outputURL: url, fileType: .mov)
+                writer.movieFragmentInterval = CMTime(seconds: 10, preferredTimescale: 1)
+                input = AVAssetWriterInput(mediaType: .audio, outputSettings: nil, sourceFormatHint: description)
+                input.expectsMediaDataInRealTime = true
+                guard writer.canAdd(input) else { throw Failure.writer(why) }
+                writer.add(input)
+                guard writer.startWriting() else { throw Failure.writer(why) }
+                rawAudio = true
             }
             writer.startSession(atSourceTime: .zero)
             self.writer = writer
@@ -265,6 +288,7 @@ final class SystemAudioCapture: @unchecked Sendable {
 
     /// Writes one block at the end of the file. On `writeQueue`.
     private func append(_ samples: [Float]) {
+        listen?(samples, sampleRate)
         guard let input, let writer, writer.status == .writing else {
             if let writer, writer.status == .failed {
                 lock.withLock { writeError = writer.error?.localizedDescription }
@@ -317,5 +341,31 @@ final class SystemAudioCapture: @unchecked Sendable {
             sampleCount: samples.count, presentationTimeStamp: time,
             packetDescriptions: nil, sampleBufferOut: &buffer) == noErr else { return nil }
         return buffer
+    }
+}
+
+// The recorder owns capture. Toggling a subscriber never reconfigures its writer.
+final class CaptionRelay: NSObject, AVCaptureAudioDataOutputSampleBufferDelegate, @unchecked Sendable {
+    typealias Sink = @Sendable ([Float], Double) -> Void
+    private let lock = NSLock()
+    private var sink: Sink?
+    let queue = DispatchQueue(label:"NotchAI.caption.input",qos:.userInitiated)
+    func set(_ new: Sink?) { lock.withLock { sink = new } }
+    func forward(_ data: [Float], rate: Double) { lock.withLock { sink?(data,rate) } }
+    func captureOutput(_ output: AVCaptureOutput, didOutput sampleBuffer: CMSampleBuffer, from connection: AVCaptureConnection) {
+        guard lock.withLock({ sink != nil }), let desc = sampleBuffer.formatDescription else { return }
+        let fmt = AVAudioFormat(cmAudioFormatDescription: desc)
+        guard fmt.channelCount > 0, fmt.sampleRate > 0 else { return }
+        let n = CMSampleBufferGetNumSamples(sampleBuffer)
+        guard n > 0, let buffer = AVAudioPCMBuffer(pcmFormat:fmt,frameCapacity:AVAudioFrameCount(n)) else { return }
+        buffer.frameLength = AVAudioFrameCount(n)
+        guard CMSampleBufferCopyPCMDataIntoAudioBufferList(sampleBuffer, at:0, frameCount:Int32(n), into:buffer.mutableAudioBufferList) == noErr else { return }
+        let step = buffer.stride
+        let values: [Float]
+        if let p = buffer.floatChannelData?[0] { values = (0..<n).map { p[$0*step] } }
+        else if let p = buffer.int16ChannelData?[0] { values = (0..<n).map { Float(p[$0*step])/32768 } }
+        else if let p = buffer.int32ChannelData?[0] { values = (0..<n).map { Float(p[$0*step])/2147483648 } }
+        else { return }
+        forward(values,rate:fmt.sampleRate)
     }
 }

@@ -20,6 +20,10 @@ targets:
       path: NotchAI/Resources/Info.plist
       properties:
         CFBundleDisplayName: NotchAI
+        LectureLiveVersion: "0.6.2"
+        NSDocumentsFolderUsageDescription: "오늘 일정과 상황판을 읽고, 강의 녹음과 자막을 문서 폴더에 저장합니다."
+        NSAudioCaptureUsageDescription: "강의 모드에서 맥 재생음을 녹음하고 실시간 자막을 만듭니다."
+        NSSpeechRecognitionUsageDescription: "강의 자막을 만들기 위해 음성을 인식합니다."
         CFBundleShortVersionString: "0.1.0"
         CFBundleVersion: "1"
         LSMinimumSystemVersion: "26.0"
@@ -124,6 +128,10 @@ targets:
       - path: NotchAI
         excludes:
           - "App/**"
+          - "Lecture/**"
+          - "Views/NightfallPane.swift"
+          - "Views/NightPaper.swift"
+          - "Services/RemindersToDoReader.swift"
           - "Providers/**"
           - "Resources/**"
           - "Character/AICharacterView.swift"
@@ -182,6 +190,7 @@ targets:
         NSHumanReadableCopyright: ""
     settings:
       base:
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) NOTCH_DESK"
         PRODUCT_BUNDLE_IDENTIFIER: com.dongeun.NotchDesk
         MACOSX_DEPLOYMENT_TARGET: "15.0"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon

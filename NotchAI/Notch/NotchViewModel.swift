@@ -34,6 +34,11 @@ final class NotchViewModel {
 
     var currentSize: CGSize {
         if isExpanded { return geometry.expandedSize }
+        #if !NOTCH_DESK
+        if LiveLecture.shared.busy {
+            return CGSize(width: min(570, geometry.expandedSize.width), height: geometry.notchHeight + 68)
+        }
+        #endif
         if isCompact() { return geometry.compactCollapsedSize }
         return isClock() ? geometry.clockCollapsedSize : geometry.collapsedSize
     }

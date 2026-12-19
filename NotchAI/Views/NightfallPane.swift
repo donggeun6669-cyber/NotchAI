@@ -6,8 +6,7 @@ struct NightfallPane: View {
     let notch: NotchViewModel
     @State private var tab = "오늘"
     private var tabs: [String] {
-        ["오늘","주간"] + (app.jarvis.isEnabled ? ["작업"] : []) +
-        ["녹음·전사", "더보기"]
+        ["오늘","주간"] +         ["녹음·전사", "더보기"]
     }
     var body: some View {
         VStack(alignment: .leading, spacing: 9) {
@@ -25,20 +24,16 @@ struct NightfallPane: View {
                 Spacer()
                 Button("위젯 보기") { NightPaperPanel.peek() }
                     .font(.caption).buttonStyle(.plain).help("별밤 위젯을 앞으로 가져오기")
-                Button("상황판 ↗") { if let url = WeeklyBoardWeb.boardURL { NSWorkspace.shared.open(url) } }
-                    .font(.caption).buttonStyle(.plain)
             }
             switch tab {
             case "주간": WeeklyBoardPane()
-            case "작업":
-                JarvisPane(jarvis: app.jarvis, chat: app.chat, voice: app.voice, approvals: app.approvals,
-                           onFocusChange: { notch.setKeepsOpen($0) })
             case "더보기": extras
             case "녹음·전사": recordings
             default:
                 TimelineView(.periodic(from: .now, by: 60)) { ctx in
                     agenda(ctx.date)
                 }
+                if app.features.isOn(.launcher) { TodayLinks() }
             }
         }
         .onChange(of: tab) { _, _ in notch.setKeepsOpen(false) }
@@ -134,7 +129,11 @@ struct NightfallPane: View {
                 HStack {
                     slip("일정 · 마감")
                     Spacer()
-                    if let notice = schedule.notice { Text(notice.text).foregroundStyle(NotchPalette.gold).help(notice.help) }
+                    if schedule.fileMissing || schedule.watchFailed {
+                        Button("일정 다시 연결") { schedule.retrySchedule() }
+                            .buttonStyle(.plain).foregroundStyle(NotchPalette.gold)
+                            .help("문서 폴더의 DEAN 일정을 다시 불러옵니다")
+                    } else if let notice = schedule.notice { Text(notice.text).foregroundStyle(NotchPalette.gold).help(notice.help) }
                     if let stamp = schedule.snapshot.updated { Text("일정 갱신 \(timestamp(stamp))").foregroundStyle(.secondary) }
                 }.font(.caption2)
                 ForEach(classes) { course in
@@ -184,7 +183,7 @@ struct NightfallPane: View {
                 .sorted { $0.date > $1.date }
             let names = Set(audio.map { $0.url.deletingPathExtension().lastPathComponent })
             let docs = entries.filter {
-                $0.url.pathExtension.lowercased() != "m4a" && names.contains($0.url.deletingPathExtension().lastPathComponent)
+                $0.url.pathExtension.lowercased() != "m4a" && (names.contains($0.url.deletingPathExtension().lastPathComponent) || $0.url.lastPathComponent.hasSuffix(".live.txt"))
             }.sorted { $0.date > $1.date }
             var used = Set<String>()
             let matched = docs.filter { used.insert($0.url.deletingPathExtension().lastPathComponent).inserted }
@@ -194,16 +193,16 @@ struct NightfallPane: View {
         }
     }
 
+    @State private var historyReload = 0
     private var recordings: some View {
-        let jobs = app.jarvis.jobs.filter { $0.title.contains("전사") || $0.title.contains("교정") }
         return ScrollView {
             VStack(alignment:.leading,spacing:9) {
-                HStack { slip("전사 · 교정")
+                HStack { slip("녹음 · 자막")
                     Spacer()
+                    Button("새로고침") { historyReload += 1 }.font(.caption).buttonStyle(.plain)
                     Button("녹음 폴더 ↗") { NSWorkspace.shared.open(RecorderService.folder) }
                         .font(.caption).buttonStyle(.plain)
                 }
-                ForEach(jobs) { job in line(job.statusWord, job.title) }
                 if let files {
                     if files.failed {
                         Text("녹음 폴더를 읽지 못했어요.").font(.caption).foregroundStyle(NotchPalette.gold)
@@ -213,7 +212,7 @@ struct NightfallPane: View {
                                 line("전사본 ↗",url.lastPathComponent)
                             }.buttonStyle(.plain).help("전사본 열기")
                         }
-                        if files.text.isEmpty && jobs.isEmpty { Text("녹음과 이름이 같은 전사본이 없어요.").font(.caption) }
+                        if files.text.isEmpty { Text("녹음과 이름이 같은 전사본이 없어요.").font(.caption) }
                         Divider()
                         slip("최근 녹음")
                         ForEach(files.audio,id:\.self) { url in
@@ -228,14 +227,12 @@ struct NightfallPane: View {
                 }
             }.frame(maxWidth:.infinity,alignment:.leading)
         }
-        .task(id: app.recorder.recents.map(\.url)) {
+        .onChange(of: app.recorder.recents.map(\.url)) { _,_ in historyReload += 1 }
+        .task(id: historyReload) {
             let folder = RecorderService.folder
-            repeat {
-                let found = await Task.detached(priority:.utility) { Self.index(folder) }.value
-                guard !Task.isCancelled else { return }
-                files = found
-                try? await Task.sleep(for:.seconds(60))
-            } while !Task.isCancelled
+            let found = await Task.detached(priority:.utility) { Self.index(folder) }.value
+            guard !Task.isCancelled else { return }
+            files = found
         }
     }
 }

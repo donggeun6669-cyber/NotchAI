@@ -1,96 +1,69 @@
-# NotchAI
+# NotchAI · 실시간 강의 자막
 
-> 맥북 노치에 사는 작업 비서. 강의 녹음, 그리고 개인 비서 Jarvis와의 대화가 노치에서 바로 됩니다.
+영어 강의를 들을 때 놓친 문장을 확인하려고 녹음을 멈추거나 영상 재생 위치를 되돌리곤 했습니다. NotchAI는 맥북 노치에 한국어 자막을 띄웁니다. 설명이 더 필요하면 쓰고 있던 Codex나 Claude Code 세션에서 방금 들은 내용을 물어볼 수 있습니다.
 
-노치를 펼치면 왼쪽은 집 데스크탑의 개인 비서 **Jarvis와 대화**하는 칸, 오른쪽은 **녹음**과 **자주 가는 곳**입니다.
-녹음 중에는 노치 옆에 시간과 입력 레벨이 보이고, 녹음이 실패하면(시작할 때 3초 동안 소리가 안 들어오면)
-빨간 「녹음 안 됨」이 확인할 때까지 남습니다. 그 밖의 기능은 처음엔 숨겨져 있고, `…` 메뉴 「노치에 보이기」에서
-하나씩 켭니다. 꺼 둔 기능은 아예 돌지 않습니다.
+**Live Lecture 0.6.2** · A MacBook notch app for recording lectures, translating English into Korean and captioning Korean speech. Turn captions on mid-recording and ask about a passage in your current coding assistant session. [English quick start](docs/lecture.md)
 
-쓰던 노치 앱이 원하는 정보를 제대로 못 보여줘서 직접 만들었고, 2026-09-19부터 매일 쓰고 있습니다.
+## 강의를 들으면서
 
-## Recording feedback · 녹음 상태
+1. 노치에서 **맥 소리**, **강의실**, **에어팟** 중 하나를 고릅니다. 기본값은 영어 → 한국어입니다. 한국어 강의는 입력 언어를 **한국어**로 바꾸면 원문이 표시됩니다.
+2. **실시간 자막**을 켜고 **3초 확인 후 녹음**을 누릅니다. 이미 녹음 중이라면 자막만 켜면 됩니다. 자막을 꺼도 같은 파일에 녹음이 이어집니다.
+3. 필요할 때 **강의 상세 보기**에서 원문을 확인하거나 구간을 고정합니다. [강의 연결](docs/lecture.md#session-setup)을 설치했다면 Codex에서 `$lecture`, Claude Code에서 `/lecture`를 입력합니다.
 
-NotchAI shows elapsed time and input levels in the MacBook notch. If audio capture fails, the warning stays visible until you acknowledge it. The three states below are idle, recording and failed.
+예를 들어 내장 예문의 “What happens when we learn a second language?”를 듣다가 “여기서 제2언어 학습이 정체성과 어떤 관계인지 앞 문장과 연결해서 설명해 줘”라고 물을 수 있습니다.
 
-![대기, 녹음 중, 녹음 실패 상태를 보여 주는 테스트 화면](docs/recording-states.png)
-
-**설계 결정** · 강의 중엔 녹음 창을 계속 열어 두지 않습니다. 시간이 흐르는 것만 보고 녹음이 잘된다고 오해하지 않도록 소리 크기를 함께 표시하고, 실패 경고는 사용자가 확인할 때까지 남겼습니다.
-
-## 주요 기능
-
-| 기능 | 내용 | 처음 상태 |
+| 녹음 방식 | 파일에 담기는 소리 | 실시간 자막 · 강의 연결 |
 | --- | --- | --- |
-| **녹음 · 전사** | 강의실(마이크) · 온라인(맥 소리 — 스피커 · 에어팟 · 무음) 4가지. 시작 전 3초 입력 확인, 녹음 중 무음 · 저장 밀림 감시, 끝나면 파일 검증. whisper.cpp로 **맥 안에서** 전사 (인터넷으로 보내지 않음, 유료 API 없음) | 켜짐 |
-| **Jarvis** | 집 데스크탑의 개인 비서. 노치 옆 작은 빛으로 쉬는 중 · 생각 중 · 작업 중(돌아가는 일 수만큼 작은 점) · 승인 대기, 닿지 않으면 빗금 친 회색 고리. 펼치면 대화(답이 쓰이는 대로 보이고, 쓰는 도구도 보임) · 최근 작업 · **결재**는 노치 옆 패널 카드로(코드는 꾹 눌러 승인, 메일 초안은 한 번에 확인, 반려는 5초 안에 되돌리기 — 결과는 서버가 알려 준 것만) · 「앱에서 열기」. 노치 대화는 하루 동안 이어짐 | 주소를 넣으면 |
-| **Jarvis에게 말 걸기** | 노치 옆 Jarvis 빛(또는 ⌥J)을 **누르고 있는 동안** 말하고, 떼면 Jarvis가 소리로 답함. 마이크는 누르는 동안에만 켜짐. 답하는 중에 다시 누르면 끼어들기. 들은 말과 답은 노치 대화에 같이 쌓임. **녹음 중에는 쉼**(강의 녹음을 건드리지 않음). 2분 동안 조용하면 연결을 닫음 | Jarvis와 함께 |
-| **AI 에이전트 상태** | Claude Code · Codex 세션을 감지해 상태를 캐릭터로 표시. 승인을 기다리면 노란 「!」. 누르면 해당 앱이 열림 | 숨김 |
-| **달력 · 오늘 할 일** | 3주 달력과 오늘 목록. macOS 미리 알림을 직접 읽어 체크하면 바로 빠짐 | 숨김 |
-| **자주 가는 곳** | 사이트 · 폴더 · 파일을 한 번에 열기. 노치에 끌어다 놓으면 추가 | 켜짐 |
-| **시스템 모니터** | 노치를 펼치면 맨 아래 한 줄에 CPU · 온도 · RAM · 네트워크(↓ ↑). 노치가 접혀 있으면 안 보임 | 켜짐 |
-| **메뉴바 고양이** | [RunCat Neo](https://github.com/runcat-dev/RunCatNeo)의 고양이가 CPU 사용률만큼 빨리 달림. 누르면 노치가 열리고 닫힘, 오른쪽 클릭에 숨기기 | 켜짐 |
-| **그 밖에** | 지금 재생 중인 음악, 클립보드, 파일 선반, 집중 타이머 | 숨김 |
+| 맥 소리 | 스피커로 듣는 맥의 재생음 | 가능 |
+| 강의실 | 직접 고른 마이크로 들어오는 현장 음성 | 가능 |
+| 에어팟 | 에어팟으로 듣는 맥의 재생음 | 가능 |
+| 무음 녹음 토글 | 스피커나 이어폰으로 내보내지 않는 맥의 재생음 | 꺼짐 |
 
-## 기술 구성
+맥 재생음은 Core Audio로 직접 받습니다. BlackHole 설치는 필요 없습니다. 녹음 중에는 노치에 경과 시간과 입력 레벨을 함께 표시합니다. 녹음 시작에 실패하면 확인할 때까지 경고가 남습니다.
 
-- **Swift 6 · SwiftUI · AppKit** (`NSPanel`로 노치에 붙는 패널) · Observation
-- **XcodeGen** — `project.yml`에서 Xcode 프로젝트를 만듭니다
-- **Swift Testing** — 단위 테스트 243개 통과(2026-11-09) · [주간 일정 기능 병합](https://github.com/donggeun6669-cyber/NotchAI/pull/1) 시 249개 통과(2026-11-20) · `NotchAITests/`
-- 음성 전사: [whisper.cpp](https://github.com/ggerganov/whisper.cpp) (`large-v3-turbo` 모델)
-- 재생 정보: [mediaremote-adapter](Vendor/mediaremote-adapter) (BSD-3, 원저작자 라이선스 포함)
-- 메뉴바 고양이: [RunCat Neo](https://github.com/runcat-dev/RunCatNeo) (Apache 2.0) · CPU·메모리 계산: [SystemInfoKit](https://github.com/Kyome22/SystemInfoKit) (Apache 2.0) · 온도 센서 목록: [Stats](https://github.com/exelban/stats) (MIT) — 자세한 고지는 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+![노치의 대기, 녹음 중, 녹음 실패 상태를 재현한 테스트 화면](docs/recording-states.png)
 
-## 시스템 모니터 · 메뉴바 고양이 (2026-11-09)
+## 자막과 질문은 어떻게 처리하나요?
 
-Stats와 RunCat Neo를 따로 켜 두던 것을 NotchAI 하나로 합쳤습니다. 측정은 한 곳(`SystemMonitor`)에서 1초에 한 번만 하고,
-고양이와 노치가 같은 값을 씁니다.
+- **자막** · Apple Speech로 중간 인식 결과부터 표시하고 Apple Translation으로 번역합니다. 번역이 밀리면 가장 최근 대기 문장만 남깁니다. 한국어 입력은 번역을 건너뜁니다. 자막만 쓸 때는 별도 LLM이나 유료 API 키가 필요 없습니다.
+- **저장** · 녹음 파일(`.m4a`)과 자막을 켠 구간의 시간 표시가 있는 확정 원문(`.live.txt`)을 맥에 저장합니다. 녹음 후 전체 전사에는 whisper.cpp를 쓸 수 있습니다.
+- **질문** · 강의 모드를 켠 세션에서는 일반 메시지를 보낼 때마다 최근 원문 또는 고정한 구간이 함께 전달됩니다. 기본 길이는 1,600자입니다. 강의 연결은 녹음 파일을 보내지 않습니다. 해당 서비스의 계정 및 사용량 정책이 적용됩니다.
+- **공유 범위** · 녹음과 외부 서비스로의 발췌 전송이 허용된 강의에서만 사용하세요. `$lecture off` 또는 `/lecture off`로 이후 첨부를 중지할 수 있습니다. 이전 대화에 들어간 내용은 그대로 남습니다.
 
-| 지표 | 무엇을 · 어떻게 | 주기 |
-| --- | --- | --- |
-| CPU | 전체 코어 사용률 = (user + system) ÷ 전체 tick (`host_cpu_load_info`). 고양이 속도 = CPU% ÷ 5 (1–20배, RunCat Neo 그대로) | 1초 · 항상 (고양이가 켜져 있으면) |
-| 온도 | CPU 코어 센서 중 가장 높은 값 (SMC, Stats 「Hottest CPU」와 같은 센서·계산). M5는 18개 키 중 응답하는 것. 모르는 칩·실패는 `N/A` | 3초 · 노치가 열려 있을 때만 |
-| RAM | 사용 = 앱 + 고정 + 압축 (캐시·파일 페이지는 뺌, 활성 상태 보기와 같은 계산) ÷ 전체. 메모리 압력이 「주의」면 노랑, 「위험」이면 빨강 | 1초 |
-| 네트워크 | 기본 경로 인터페이스(Wi-Fi 등) 바이트 카운터의 1초 변화량. 연결이 없으면 「연결 없음」(0 B/s와 구분) | 1초 |
+## 소스에서 실행하기
 
-각 숫자 위에 마우스를 올리면 자세한 값(센서 개수, 사용 GB, 인터페이스 이름)이 나옵니다. `…` 메뉴 「노치에 보이기」에서
-시스템 모니터와 메뉴바 고양이를 각각 끌 수 있고, 둘 다 끄면 측정도 멈춥니다. 잠자기 동안은 측정을 멈추고, 깨어나면
-기준값을 버려 첫 숫자가 튀지 않게 합니다. 온도는 관리자 권한·도우미 프로그램 없이 읽습니다(읽기만, SMC에 쓰지 않음).
-
-## 저장소 구조
-
-```
-NotchAI/            본체 앱
-├── Notch/          노치 위치 계산 · 접힘/펼침 패널
-├── Character/      상태 캐릭터
-├── Providers/      Claude · Codex 연결
-├── Services/       감지 · 녹음 · 전사 · 달력 · 미리 알림 …
-├── SystemMonitor/  CPU · 온도 · RAM · 네트워크 측정, 메뉴바 고양이, 노치 하단 줄
-└── Views/          화면
-NotchDesk/          AI 연동을 뺀 일반 사용자용 버전
-LectureRecorder/    강의 녹음 · 전사만 떼어 낸 앱
-NotchAITests/       단위 테스트
-scripts/            빌드 · 실행 · 배포 묶음 스크립트
-```
-
-## 실행하기
-
-요구 사항: 노치가 있는 Apple Silicon 맥북, macOS 26 이상, Xcode, [XcodeGen](https://github.com/yonaskolb/XcodeGen)
+노치가 있는 Apple Silicon 맥북, macOS 26 이상, Xcode와 [XcodeGen](https://github.com/yonaskolb/XcodeGen)이 필요합니다. 저지연 번역 경로는 macOS 26.4 이상에서 사용합니다.
 
 ```bash
 brew install xcodegen cmake
 xcodegen generate
-scripts/run.sh          # 빌드하고 실행
-scripts/run.sh test     # 테스트
+scripts/run.sh
 ```
 
-달력 · 자주 가는 곳 일부는 제 개인 작업 폴더(`~/Documents/DEAN`)의 파일을 읽도록 되어 있습니다.
-다른 맥에서 쓰려면 `NotchAI/Services/ScheduleService.swift`와 `LauncherService+DEAN.swift`의 경로를 바꿔야 합니다.
-Jarvis는 처음엔 꺼져 있습니다. 노치 `…` 메뉴의 「Jarvis 연결하기…」에 자기 Jarvis 서버 주소(Tailscale 사설망 주소)를 넣으면 켜집니다. 주소는 그 맥에만 저장됩니다.
+기존 NotchAI가 실행 중이면 녹음을 마치고 종료한 뒤 빌드하세요. 처음에는 입력에 맞는 권한과 음성 인식·번역 언어 팩을 확인하세요. 영어는 미국식과 영국식 중 고를 수 있습니다. **강의 상세 보기 → 예문 테스트**에서 마이크 없이 확인할 수 있습니다.
 
-## AI 활용
+## 구현과 검증
 
-기획 · 기능 결정 · 사용 검증은 직접 하고, 구현은 Claude Code와 Codex에 작업을 지시해 진행했습니다.
+| 살펴볼 부분 | 코드 |
+| --- | --- |
+| 오디오 저장과 자막 입력 분리, 작은 소리 보정 | [RecorderService](NotchAI/Services/RecorderService.swift) · [LiveAudio](NotchAI/Lecture/LiveAudio.swift) |
+| 부분 인식과 확정 원문, 번역 대기열 | [LiveLecture](NotchAI/Lecture/LiveLecture.swift) |
+| 최근 구간과 세션별 첨부 | [LectureBridge](NotchAI/Lecture/LectureBridge.swift) · [설치 스크립트](scripts/Install-Lecture.command) |
+| 노치 조작과 강의 상세 보기 | [NotchControls](NotchAI/Lecture/NotchControls.swift) · [LecturePanel](NotchAI/Lecture/LecturePanel.swift) |
 
----
+```bash
+bash LiveTests/run.sh  # 강의 기능 회귀 테스트
+scripts/run.sh test    # Xcode 단위 테스트
+```
 
-**만든 사람** · 정동근 ([GitHub](https://github.com/donggeun6669-cyber) · donggeun6669@gmail.com)
+[강의 테스트](LiveTests/)는 합성 신호로 자막을 두 차례 켰다 꺼도 1.2초 오디오가 온전히 저장되는지 확인합니다. 모의 세션으로 발췌 범위, 세션 분리, 무음 녹음과 입력이 없을 때의 안내도 검사합니다. 실제 번역 속도와 정확도는 음질, 언어 팩, 기기에 따라 달라집니다.
+
+## 그 밖의 기능
+
+오늘 할 일과 미리 알림, 주간 일정, 자주 가는 곳, Claude Code·Codex 작업 상태, [시스템 모니터와 메뉴바 고양이](docs/system-monitor.md)를 함께 제공합니다. 일정과 바로가기 일부는 개인 작업 폴더 구조에 맞춰져 있습니다. 다른 환경에서는 [ScheduleService](NotchAI/Services/ScheduleService.swift)와 런처 설정을 확인하세요.
+
+본체는 Swift 6, SwiftUI, AppKit으로 구현했습니다. 별도 타깃인 [NotchDesk](NotchDesk/)와 [LectureRecorder](LectureRecorder/)는 제공 기능이 다릅니다. 실시간 강의 기능은 **NotchAI** 타깃을 선택하세요.
+
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp) · [mediaremote-adapter](Vendor/mediaremote-adapter) · [RunCat Neo](https://github.com/runcat-dev/RunCatNeo) · [SystemInfoKit](https://github.com/Kyome22/SystemInfoKit) · [Stats](https://github.com/exelban/stats) · [라이선스 고지](THIRD_PARTY_NOTICES.md)
+
+[정동근](https://github.com/donggeun6669-cyber)이 직접 기획하고 사용하며 검증하는 개인 프로젝트입니다. 구현에는 Claude Code와 Codex를 활용했습니다.

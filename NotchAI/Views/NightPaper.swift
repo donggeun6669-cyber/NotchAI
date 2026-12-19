@@ -210,7 +210,7 @@ struct NightPaper: View {
                 Button("바탕화면으로 보내기") { NightPaperPanel.dismissPeek() }
                 Button("미리 알림 열기") { NightPaperPanel.dismissPeek(); live.openList() }
                 Button("상황판 열기", action: openBoard)
-                Button("새로고침") { schedule.poll(); live.reload() }
+                Button("새로고침") { schedule.retrySchedule(); live.reload() }
                 Divider()
                 Button("처음 위치로 이동") { NightPaperPanel.show(true, reset: true) }
                 Button("위젯 숨기기") { NightPaperPanel.show(false) }
