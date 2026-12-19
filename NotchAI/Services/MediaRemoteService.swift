@@ -20,6 +20,8 @@ final class MediaRemoteService {
     private var restarts = 0
     /// Stopped on purpose (quitting, or music switched off in the notch): do not restart.
     private var stopped = false
+    // A quick tab change can outlive a pending self-test, exit or delayed restart.
+    private var generation = UUID()
 
     private static let perl = URL(fileURLWithPath: "/usr/bin/perl")
 
@@ -39,6 +41,8 @@ final class MediaRemoteService {
 
     /// Runs the adapter's self-test, then starts streaming. Calls back with `false` if unusable.
     func start(onUnavailable: @escaping () -> Void) {
+        generation = UUID()
+        let request = generation
         stopped = false
         restarts = 0
         Self.killOrphanedStreams()
@@ -48,30 +52,34 @@ final class MediaRemoteService {
         }
         Task {
             let ok = await Self.exitsCleanly(test)
-            guard !stopped else { return }
+            guard !stopped, generation == request else { return }
             guard ok else {
                 onUnavailable()
                 return
             }
             isAvailable = true
-            startStream()
+            startStream(request)
         }
     }
 
-    private func startStream() {
+    private func startStream(_ request: UUID) {
+        guard !stopped, generation == request, process == nil else { return }
         guard let arguments = Self.arguments(["stream", "--debounce=150"]) else { return }
         let process = StreamingProcess(executable: Self.perl, arguments: arguments,
                                        directory: FileManager.default.temporaryDirectory,
                                        environment: ProcessInfo.processInfo.environment)
-        process.onLine = { [weak self] line in self?.handle(line) }
+        process.onLine = { [weak self] line in
+            guard let self, self.generation == request else { return }
+            self.handle(line)
+        }
         process.onExit = { [weak self] _, _ in
-            guard let self else { return }
+            guard let self, self.generation == request else { return }
             self.process = nil
             guard !self.stopped else { return }
             // Restart a few times (e.g. after sleep); after that give up on this launch.
             self.restarts += 1
             if self.restarts <= 3 {
-                Task { try? await Task.sleep(for: .seconds(2)); self.startStream() }
+                Task { try? await Task.sleep(for: .seconds(2)); self.startStream(request) }
             }
         }
         do {
@@ -83,6 +91,7 @@ final class MediaRemoteService {
     }
 
     func stop() {
+        generation = UUID()
         stopped = true   // do not restart after this
         process?.terminate()
         process = nil

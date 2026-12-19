@@ -25,7 +25,7 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>LectureLiveVersion</key>
-	<string>0.6.2</string>
+	<string>0.6.3</string>
 	<key>NSAppleEventsUsageDescription</key>
 	<string>지금 재생 중인 음악과 크롬에서 보고 있는 페이지를 읽기 위해 사용합니다.</string>
 	<key>NSAudioCaptureUsageDescription</key>

@@ -2,7 +2,7 @@
 
 영어 강의를 들을 때 놓친 문장을 확인하려고 녹음을 멈추거나 영상 재생 위치를 되돌리곤 했습니다. NotchAI는 맥북 노치에 한국어 자막을 띄웁니다. 설명이 더 필요하면 쓰고 있던 Codex나 Claude Code 세션에서 방금 들은 내용을 물어볼 수 있습니다.
 
-**Live Lecture 0.6.2** · A MacBook notch app for recording lectures, translating English into Korean and captioning Korean speech. Turn captions on mid-recording and ask about a passage in your current coding assistant session. [English quick start](docs/lecture.md)
+**Live Lecture 0.6.3** · A MacBook notch app for recording lectures, translating English into Korean and captioning Korean speech. Turn captions on mid-recording and ask about a passage in your current coding assistant session. [English quick start](docs/lecture.md)
 
 ## 강의를 들으면서
 
@@ -58,9 +58,13 @@ scripts/run.sh test    # Xcode 단위 테스트
 
 [강의 테스트](LiveTests/)는 합성 신호로 자막을 두 차례 켰다 꺼도 1.2초 오디오가 온전히 저장되는지 확인합니다. 모의 세션으로 발췌 범위, 세션 분리, 무음 녹음과 입력이 없을 때의 안내도 검사합니다. 실제 번역 속도와 정확도는 음질, 언어 팩, 기기에 따라 달라집니다.
 
+## 더보기
+
+더보기를 누르면 네 가지 도구가 한 화면에 열립니다. 음악 재생을 조작하면서 타이머를 확인하고, 최근 복사한 글과 파일 선반을 함께 쓸 수 있습니다. 타이머는 탭을 옮겨도 이어집니다. 복사 기록은 맥에 최대 12개까지 저장하며, 더보기 밖에서도 기록할지는 설정에서 바꿀 수 있습니다.
+
 ## 그 밖의 기능
 
-오늘 할 일과 미리 알림, 주간 일정, 자주 가는 곳, Claude Code·Codex 작업 상태, [시스템 모니터와 메뉴바 고양이](docs/system-monitor.md)를 함께 제공합니다. 일정과 바로가기 일부는 개인 작업 폴더 구조에 맞춰져 있습니다. 다른 환경에서는 [ScheduleService](NotchAI/Services/ScheduleService.swift)와 런처 설정을 확인하세요.
+오늘 할 일과 미리 알림, 주간 일정, 자주 가는 곳, Claude Code·Codex 작업 상태, [메뉴바 고양이](docs/system-monitor.md)를 함께 제공합니다. 일정과 바로가기 일부는 개인 작업 폴더 구조에 맞춰져 있습니다. 다른 환경에서는 [ScheduleService](NotchAI/Services/ScheduleService.swift)와 런처 설정을 확인하세요.
 
 본체는 Swift 6, SwiftUI, AppKit으로 구현했습니다. 별도 타깃인 [NotchDesk](NotchDesk/)와 [LectureRecorder](LectureRecorder/)는 제공 기능이 다릅니다. 실시간 강의 기능은 **NotchAI** 타깃을 선택하세요.
 

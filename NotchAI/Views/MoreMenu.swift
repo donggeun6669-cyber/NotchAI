@@ -2,12 +2,11 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
-/// NotchAI's `…` menu, beside the recorder: which parts of the notch are shown (all but the recorder
-/// and Jarvis start hidden, 2026-11-01), the Jarvis address, the Claude settings while Claude is
-/// shown, displays, permissions, login, quit.
+/// Settings shared between the recorder and the More panel.
 struct MoreMenu: View {
     let app: AppModel
     @AppStorage("nightPaper.hidden") private var hidden = false
+    @AppStorage("show.clips") private var backgroundClipboard = false
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @State private var allScreens = NotchWindowController.showsOnAllScreens
 
@@ -17,6 +16,7 @@ struct MoreMenu: View {
             Divider()
             Toggle("별밤 바탕화면 위젯", isOn: Binding(get: { !hidden }, set: { NightPaperPanel.show($0) }))
             Button("위젯 위치 초기화") { NightPaperPanel.show(true, reset: true) }
+            Toggle("더보기를 닫아도 복사 기록 저장", isOn: $backgroundClipboard)
             Section("노치에 보이기") {
                 ForEach(NotchFeatures.Feature.allCases) { feature in
                     Toggle(feature.label, isOn: Binding(

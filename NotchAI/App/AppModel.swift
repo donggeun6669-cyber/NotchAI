@@ -3,9 +3,7 @@ import Foundation
 import Observation
 import os
 
-/// The recorder and Jarvis, which are always there, and the parts that can be switched on in the
-/// `…` menu: providers, the desk (music, clipboard, shelf, timer), the calendar, the launcher.
-/// Only what is switched on is started and polled (2026-11-01).
+/// Shared state for the notch, lecture controls and menu bar cat.
 @MainActor
 @Observable
 final class AppModel {
@@ -27,7 +25,7 @@ final class AppModel {
     @ObservationIgnored private var talkKey: GlobalHoldHotKey?
     /// What is shown, and so what runs.
     let features: NotchFeatures
-    /// CPU · memory · network · temperature, shared by the menu bar cat and the notch's strip.
+    /// The menu bar cat only needs CPU usage. Never start the notch strip.
     let monitor = SystemMonitor()
     @ObservationIgnored private var cat: RunCatStatusItem?
     /// The cat was clicked: open or close the notch on that screen (set by the app delegate).
@@ -54,7 +52,7 @@ final class AppModel {
         !collapsedIsNarrow
     }
 
-    var notchLayout: NotchLayout { Self.layout(features: features, jarvis: true) }
+    var notchLayout: NotchLayout { Self.layout(features: features) }
 
     @ObservationIgnored private var pollTimer: Timer?
     @ObservationIgnored private var started: Set<NotchFeatures.Feature> = []
@@ -92,7 +90,6 @@ final class AppModel {
         // Nightfall's Today tab is always present, even with the old calendar column off.
         schedule.start()
         for feature in features.enabled { switched(feature, on: true, resize: false) }
-        if !features.deskTabs.contains(desk.tab), let first = features.deskTabs.first { desk.tab = first }
         LiveLecture.shared.bind(self)
         monitor.onCPU = { [weak self] cpu in self?.cat?.update(cpu: cpu) }
         updateMonitor()
@@ -104,29 +101,32 @@ final class AppModel {
         pollTimer = timer
     }
 
-    /// Starts what a part needs the first time it is switched on; music's helper process is also
-    /// stopped when it is switched off. The panels are resized to what is now shown.
     private func switched(_ feature: NotchFeatures.Feature, on: Bool, resize: Bool = true) {
-        if on, !started.contains(feature) {
-            started.insert(feature)
-            switch feature {
-            case .agents: providers.forEach { $0.start() }
-            case .music: desk.music.start()
-            case .calendar: schedule.poll()
-            default: break
-            }
+        if on, started.insert(feature).inserted {
+            if feature == .agents { providers.forEach { $0.start() } }
+            if feature == .calendar { schedule.poll() }
         }
-        if feature == .monitor || feature == .runCat { updateMonitor() }
-        if !on, feature == .music {
-            desk.music.stop()
-            started.remove(.music)
-        }
-        if let tab = feature.deskTab, !on, desk.tab == tab {
-            desk.tab = features.deskTabs.first ?? .music
-        } else if let tab = feature.deskTab, on, resize {
-            desk.tab = tab
-        }
-        if resize { resizePanels() }
+        if feature == .runCat { updateMonitor() }
+        if resize && feature == .agents { resizePanels() }
+    }
+
+    // A single service is shared across screens. Opening More never opts a user
+    // into background clipboard history if they had it turned off.
+    @ObservationIgnored private var openMoreCount = 0
+
+    func openMore() {
+        openMoreCount += 1
+        guard openMoreCount == 1 else { return }
+        desk.music.start()
+        desk.music.poll(interval: 0)
+        desk.clipboard.poll()
+        desk.focus.poll()
+    }
+
+    func closeMore() {
+        guard openMoreCount > 0 else { return }
+        openMoreCount -= 1
+        if openMoreCount == 0 { desk.music.stop() }
     }
 
     /// Puts the cat in the menu bar or takes it out, and tells the monitor what to measure.
@@ -141,7 +141,7 @@ final class AppModel {
             cat.remove()
             self.cat = nil
         }
-        monitor.configure(cat: catOn, strip: features.isOn(.monitor))
+        monitor.configure(cat: catOn, strip: false)
     }
 
     /// Something that changes the panel's size was switched (a part, or Jarvis's address).
@@ -153,49 +153,24 @@ final class AppModel {
         recorder.poll()
         LiveLecture.shared.reportInput()
         if features.isOn(.agents) { providers.forEach { $0.poll() } }
-        if features.isOn(.music) { desk.music.poll() }
-        if features.isOn(.clips) { desk.clipboard.poll() }
-        if features.isOn(.timer) { desk.focus.poll() }
+        if openMoreCount > 0 { desk.music.poll() }
+        if openMoreCount > 0 || UserDefaults.standard.bool(forKey: "show.clips") { desk.clipboard.poll() }
+        desk.focus.poll()
         schedule.reminders.poll()
     }
 
     // MARK: Sizes
 
-    /// The open panel (2026-11-01, 「노치 화면 아까처럼 더 크게」): Jarvis on the left where the
-    /// calendar was, the recorder and the sites on the right — the size it had before. Without
-    /// Jarvis or anything else for the left, just the right column.
     static let panelSize = CGSize(width: 850, height: 408)
     static let rightColumnWidth: CGFloat = 263
     static let panelPadding = (horizontal: CGFloat(18), top: CGFloat(6), bottom: CGFloat(12))
     static let sectionSpacing: CGFloat = 8
-    /// The compact recorder: the four situations, the device, the 3-second check.
-    static let recorderHeight: CGFloat = 182
-    /// The title and three rows of two sites; more scroll.
-    static let launcherHeight: CGFloat = 96
     static let agentsHeight: CGFloat = 58
 
-    /// The strip and the divider above it (2026-11-09). Two lines when only the right column shows.
-    static func monitorStripHeight(stacked: Bool) -> CGFloat {
-        MonitorStrip.gap * 2 + 1 + (stacked ? MonitorStrip.stackedHeight : MonitorStrip.height)
-    }
-
-    static func layout(features: NotchFeatures, jarvis: Bool) -> NotchLayout {
+    static func layout(features: NotchFeatures) -> NotchLayout {
         let agents = features.isOn(.agents)
-        // The characters share the wings with the recorder's mark and Jarvis's light.
-        var layout = NotchLayout(narrowWing: agents ? 54 : NotchGeometry.compactWingWidth,
-                                 clockWing: agents ? 96 : NotchGeometry.clockWingWidth,
-                                 wideWing: agents ? 130 : 112, body: panelSize)
-        let narrow = !jarvis && !features.hasLeftColumn
-        if narrow {
-            let gap = sectionSpacing * 2 + 1
-            var height = recorderHeight
-            if features.isOn(.launcher) { height += gap + launcherHeight }
-            if agents { height += gap + agentsHeight }
-            layout.body = CGSize(width: rightColumnWidth + panelPadding.horizontal * 2,
-                                 height: panelPadding.top + height + panelPadding.bottom)
-        }
-        // The monitor strip is added below what was there, so nothing above it gets smaller.
-        if features.isOn(.monitor) { layout.body.height += monitorStripHeight(stacked: narrow) }
-        return layout
+        return NotchLayout(narrowWing: agents ? 54 : NotchGeometry.compactWingWidth,
+                           clockWing: agents ? 96 : NotchGeometry.clockWingWidth,
+                           wideWing: agents ? 130 : 112, body: panelSize)
     }
 }

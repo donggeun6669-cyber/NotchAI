@@ -1,23 +1,14 @@
 import Foundation
 import Observation
 
-/// Which parts of the notch are switched on (2026-11-01). The recorder and Jarvis are always
-/// there, and the sites start shown (「자주 가는 사이트 정도는 써」); the rest start hidden because
-/// they went unused, and each comes back with one click in the `…` menu. A hidden part does not
-/// run at all: no polling, no helper process, no file reading.
+/// Optional features. The four tools in More are always visible together.
 @MainActor
 @Observable
 final class NotchFeatures {
     enum Feature: String, CaseIterable, Identifiable {
         case calendar
-        case music
-        case clips
-        case shelf
-        case timer
         case launcher
         case agents
-        /// CPU · temperature · memory · network along the bottom of the open notch (2026-11-09).
-        case monitor
         /// RunCat Neo's cat in the menu bar, running as fast as the CPU is busy (2026-11-09).
         case runCat
 
@@ -26,31 +17,13 @@ final class NotchFeatures {
         var label: String {
             switch self {
             case .calendar: "달력 · 오늘 할 일"
-            case .music: "음악"
-            case .clips: "복사한 글"
-            case .shelf: "파일 선반"
-            case .timer: "타이머"
             case .launcher: "자주 가는 곳"
             case .agents: "Claude · GPT 상태"
-            case .monitor: "시스템 모니터 (CPU · 온도 · RAM · 네트워크)"
             case .runCat: "메뉴바 고양이 (CPU)"
             }
         }
 
-        /// Shown until the user says otherwise. The monitor and the cat replace Stats and RunCat,
-        /// which were always on (2026-11-09).
-        var isOnByDefault: Bool { self == .launcher || self == .monitor || self == .runCat }
-
-        /// The desk tab this feature is, if it is one.
-        var deskTab: DeskView.Tab? {
-            switch self {
-            case .music: .music
-            case .clips: .clips
-            case .shelf: .shelf
-            case .timer: .focus
-            default: nil
-            }
-        }
+        var isOnByDefault: Bool { self == .launcher || self == .runCat }
     }
 
     private(set) var enabled: Set<Feature>
@@ -77,12 +50,4 @@ final class NotchFeatures {
         defaults?.set(on, forKey: Self.key(feature))
         onChange?(feature, on)
     }
-
-    /// The desk tabs that are on, in their usual order.
-    var deskTabs: [DeskView.Tab] {
-        DeskView.Tab.allCases.filter { tab in Feature.allCases.contains { $0.deskTab == tab && isOn($0) } }
-    }
-
-    /// Anything for the left column of the open panel (the calendar or the desk).
-    var hasLeftColumn: Bool { isOn(.calendar) || !deskTabs.isEmpty }
 }

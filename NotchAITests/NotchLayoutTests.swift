@@ -5,96 +5,42 @@ import Testing
 
 @MainActor
 struct NotchFeaturesTests {
-    /// 「자주 가는 사이트 정도는 써. 그 외엔 잘 안 씀」 (2026-11-01). The monitor and the menu bar cat
-    /// replace Stats and RunCat, which were always on (2026-11-09).
-    @Test func onlyTheSitesTheMonitorAndTheCatStartShown() {
-        let features = NotchFeatures(defaults: nil)
-        #expect(features.enabled == [.launcher, .monitor, .runCat])
-        #expect(features.deskTabs.isEmpty)
-        #expect(!features.hasLeftColumn)
+    @Test func oldDeskFlagsCannotHideToolsOrRestoreTheMonitor() throws {
+        let suite = "MoreTests-\(UUID().uuidString)"
+        let defaults = try #require(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        defaults.set(true, forKey: "show.monitor")
+        for key in ["music", "clips", "timer", "shelf"] { defaults.set(false, forKey: "show." + key) }
+        let features = NotchFeatures(defaults: defaults)
+        #expect(features.enabled == [.launcher, .runCat])
+        #expect(MoreDeskView.tools == [.music, .focus, .clips, .shelf])
+        #expect(AppModel.layout(features: features).body == CGSize(width: 850, height: 408))
+        features.set(.runCat, false)
+        #expect(AppModel.layout(features: features).body == AppModel.panelSize)
+        #expect(NotchFeatures(defaults: defaults).enabled == [.launcher])
     }
 
-    @Test func switchesAreRememberedAndReported() throws {
+    @Test func optionalSettingsAreRememberedAndReported() throws {
         let suite = "NotchFeaturesTests-\(UUID().uuidString)"
         let defaults = try #require(UserDefaults(suiteName: suite))
         defer { defaults.removePersistentDomain(forName: suite) }
-
         let features = NotchFeatures(defaults: defaults)
-        var heard: [(NotchFeatures.Feature, Bool)] = []
-        features.onChange = { heard.append(($0, $1)) }
-        features.set(.timer, true)
-        features.set(.music, true)
-        features.set(.music, true)   // already on: nothing to report
-        #expect(heard.map(\.0) == [.timer, .music])
-        #expect(features.deskTabs == [.music, .focus])   // the desk's own order
-        #expect(features.hasLeftColumn)
-
-        let reopened = NotchFeatures(defaults: defaults)
-        #expect(reopened.enabled == [.timer, .music, .launcher, .monitor, .runCat])
-        reopened.set(.timer, false)
-        reopened.set(.launcher, false)   // switched off stays off
-        reopened.set(.monitor, false)
-        reopened.set(.runCat, false)
-        #expect(NotchFeatures(defaults: defaults).enabled == [.music])
-    }
-
-    @Test func theCalendarAloneOpensTheLeftColumn() {
-        let features = NotchFeatures(defaults: nil)
+        var changes: [NotchFeatures.Feature] = []
+        features.onChange = { f, _ in changes.append(f) }
         features.set(.agents, true)
-        #expect(!features.hasLeftColumn)
-        features.set(.calendar, true)
-        #expect(features.hasLeftColumn)
+        features.set(.agents, true)
+        features.set(.launcher, false)
+        #expect(changes == [.agents, .launcher])
+        #expect(NotchFeatures(defaults: defaults).enabled == [.agents, .runCat])
     }
 }
 
 @MainActor
 struct PanelLayoutTests {
-    /// 「노치 화면 아까처럼 더 크게」: with Jarvis on the left, the panel has its old size.
-    @Test func weekAndJarvisHaveRoomSideBySide() {
-        let features = NotchFeatures(defaults: nil)
-        features.set(.monitor, false)
-        let layout = AppModel.layout(features: features, jarvis: true)
-        #expect(layout.body == AppModel.panelSize)
-        #expect(layout.body == CGSize(width: 850, height: 408))
-        #expect(layout.narrowWing == NotchGeometry.compactWingWidth)
-    }
-
-    @Test func withoutJarvisOnlyTheRightColumnRemains() {
-        let features = NotchFeatures(defaults: nil)
-        features.set(.monitor, false)
-        let sites = AppModel.layout(features: features, jarvis: false)
-        #expect(sites.body.width < AppModel.panelSize.width)
-        features.set(.launcher, false)
-        let recorderOnly = AppModel.layout(features: features, jarvis: false)
-        #expect(recorderOnly.body.height < sites.body.height)
-        features.set(.calendar, true)
-        #expect(AppModel.layout(features: features, jarvis: false).body == AppModel.panelSize)
-    }
-
-    /// The monitor strip goes under everything else: the panel grows by the strip, nothing shrinks
-    /// (2026-11-09). One line across the full panel, two lines in the narrow one.
-    @Test func theMonitorStripAddsItsOwnHeight() {
-        let features = NotchFeatures(defaults: nil)
-        let withStrip = AppModel.layout(features: features, jarvis: true)
-        #expect(withStrip.body.width == AppModel.panelSize.width)
-        #expect(withStrip.body.height == AppModel.panelSize.height + AppModel.monitorStripHeight(stacked: false))
-        #expect(AppModel.monitorStripHeight(stacked: false)
-                == MonitorStrip.gap * 2 + 1 + MonitorStrip.height)
-
-        let narrowWithStrip = AppModel.layout(features: features, jarvis: false)
-        features.set(.monitor, false)
-        let narrow = AppModel.layout(features: features, jarvis: false)
-        #expect(narrowWithStrip.body.height == narrow.body.height + AppModel.monitorStripHeight(stacked: true))
-        #expect(AppModel.monitorStripHeight(stacked: true) > AppModel.monitorStripHeight(stacked: false))
-        // The menu bar cat changes nothing in the notch.
-        features.set(.runCat, false)
-        #expect(AppModel.layout(features: features, jarvis: false) == narrow)
-    }
-
     @Test func theCharactersWidenTheWings() {
         let features = NotchFeatures(defaults: nil)
         features.set(.agents, true)
-        let layout = AppModel.layout(features: features, jarvis: true)
+        let layout = AppModel.layout(features: features)
         #expect(layout.narrowWing > NotchGeometry.compactWingWidth)
         #expect(layout.wideWing > layout.narrowWing)
         #expect(layout.clockWing > layout.narrowWing)

@@ -20,7 +20,7 @@ targets:
       path: NotchAI/Resources/Info.plist
       properties:
         CFBundleDisplayName: NotchAI
-        LectureLiveVersion: "0.6.2"
+        LectureLiveVersion: "0.6.3"
         NSDocumentsFolderUsageDescription: "오늘 일정과 상황판을 읽고, 강의 녹음과 자막을 문서 폴더에 저장합니다."
         NSAudioCaptureUsageDescription: "강의 모드에서 맥 재생음을 녹음하고 실시간 자막을 만듭니다."
         NSSpeechRecognitionUsageDescription: "강의 자막을 만들기 위해 음성을 인식합니다."

@@ -73,7 +73,7 @@ else
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>26.0</string>
 <key>LSUIElement</key><true/>
-<key>LectureLiveVersion</key><string>0.6.2</string>
+<key>LectureLiveVersion</key><string>0.6.3</string>
 <key>NSAudioCaptureUsageDescription</key><string>강의 모드에서 맥 재생음을 녹음하고 실시간 자막을 만듭니다.</string>
 <key>NSDocumentsFolderUsageDescription</key><string>오늘 일정과 상황판을 읽고, 강의 녹음과 자막을 문서 폴더에 저장합니다.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>강의 자막을 만들기 위해 음성을 인식합니다.</string>

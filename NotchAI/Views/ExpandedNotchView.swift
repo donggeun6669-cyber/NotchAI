@@ -13,32 +13,22 @@ struct ExpandedNotchView: View {
     private var accent: Color { NotchPalette.gold }
     private var features: NotchFeatures { app.features }
 
-    private var hasLeft: Bool { true }
     var body: some View {
-        VStack(spacing: MonitorStrip.gap) {
-            columns
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            // CPU · temperature · memory · network under everything else (2026-11-09).
-            if features.isOn(.monitor) {
-                Divider().overlay(.white.opacity(0.1))
-                MonitorStrip(monitor: app.monitor, stacked: !hasLeft)
-            }
-        }
+        columns
         .foregroundStyle(.white)
         .padding(.horizontal, AppModel.panelPadding.horizontal)
         .padding(.top, AppModel.panelPadding.top)
         .padding(.bottom, AppModel.panelPadding.bottom)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background {
-            if isDropTarget, features.isOn(.shelf) {
+            if isDropTarget {
                 RoundedRectangle(cornerRadius: 14)
                     .stroke(accent.opacity(0.8), style: StrokeStyle(lineWidth: 2, dash: [5, 4]))
                     .padding(6)
             }
         }
-        // Files dropped anywhere on the panel land on the shelf, when the shelf is on.
+        // Files dropped anywhere on the panel land on the shelf.
         .onDrop(of: [.fileURL], isTargeted: $isDropTarget) { providers in
-            guard features.isOn(.shelf) else { return false }   // the shelf is hidden
             Task { @MainActor in
                 var urls: [URL] = []
                 for item in providers {
@@ -49,7 +39,6 @@ struct ExpandedNotchView: View {
                 }
                 guard !urls.isEmpty else { return }
                 app.desk.shelf.add(urls)
-                app.desk.tab = .shelf
             }
             return true
         }
@@ -58,14 +47,9 @@ struct ExpandedNotchView: View {
     /// Today and weekly views on the left, recording controls and captions on the right.
     private var columns: some View {
         HStack(alignment: .top, spacing: 14) {
-            if hasLeft {
-                VStack(alignment: .leading, spacing: 8) {
-                    NightfallPane(app: app, notch: notch)
-                }
+            NightfallPane(app: app, notch: notch)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-
-                Divider().overlay(.white.opacity(0.1))
-            }
+            Divider().overlay(.white.opacity(0.1))
 
             VStack(alignment: .leading, spacing: AppModel.sectionSpacing) {
                 RecordPanel(recorder: app.recorder, accent: accent, accessory: AnyView(MoreMenu(app: app)))
@@ -76,7 +60,7 @@ struct ExpandedNotchView: View {
                 } else {
                     NotchLectureControl(live: LiveLecture.shared, recorder: app.recorder)
                 }
-                if hasLeft { Spacer(minLength: 0) }
+                Spacer(minLength: 0)
                 if features.isOn(.agents) {
                     AgentBadges(providers: app.providers)
                         .frame(height: AppModel.agentsHeight)

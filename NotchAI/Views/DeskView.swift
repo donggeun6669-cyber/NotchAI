@@ -379,3 +379,61 @@ private struct FocusPane: View {
         isEditing = false
     }
 }
+
+#if !NOTCH_DESK
+/// NotchDesk retains its compact tab bar. NotchAI shows all four tools at once.
+struct MoreDeskView: View {
+    let desk: DeskModel
+    let accent: Color
+    let onFocusChange: (Bool) -> Void
+    static let tools: [DeskView.Tab] = [.music, .focus, .clips, .shelf]
+
+    var body: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                ForEach(Self.tools.prefix(2)) { tool in card(tool) }
+            }
+            HStack(spacing: 10) {
+                ForEach(Self.tools.suffix(2)) { tool in card(tool) }
+            }
+        }
+    }
+
+    private func card(_ tool: DeskView.Tab) -> some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 6) {
+                Label(tool.help, systemImage: tool.symbol)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(accent)
+                Spacer(minLength: 4)
+                switch tool {
+                case .clips where !desk.clipboard.entries.isEmpty:
+                    Button("기록 지우기") { desk.clipboard.clear() }
+                case .focus where desk.focus.todaySeconds > 0:
+                    Button("오늘 기록 복사") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(desk.focus.summaryText(), forType: .string)
+                    }
+                case .shelf where !desk.shelf.items.isEmpty:
+                    Text("드래그해서 꺼내기")
+                default: EmptyView()
+                }
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 10.5))
+            .foregroundStyle(.white.opacity(0.68))
+
+            switch tool {
+            case .music: MusicPane(music: desk.music, accent: accent)
+            case .focus: FocusPane(focus: desk.focus, accent: accent, onFocusChange: onFocusChange)
+            case .clips: ClipsPane(clipboard: desk.clipboard)
+            case .shelf: ShelfPane(shelf: desk.shelf, accent: accent)
+            }
+        }
+        .padding(11)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .accessibilityElement(children: .contain)
+    }
+}
+#endif

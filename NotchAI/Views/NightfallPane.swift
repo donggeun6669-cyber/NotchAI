@@ -53,24 +53,10 @@ struct NightfallPane: View {
                 Text("노치 설정").font(.caption)
                 MoreMenu(app:app)
             }
-            Divider()
-            HStack(spacing:14) {
-                ForEach([NotchFeatures.Feature.music, .timer, .clips, .shelf, .monitor]) { feature in
-                    Toggle(feature == .monitor ? "시스템 모니터" : feature.label, isOn: Binding(
-                        get: { app.features.isOn(feature) },
-                        set: { enabled in
-                            app.features.set(feature, enabled)
-                            if enabled, let selected = feature.deskTab { app.desk.tab = selected }
-                        }
-                    )).toggleStyle(.checkbox).controlSize(.small)
-                }
-            }
-            if !app.features.deskTabs.isEmpty {
-                Divider()
-                DeskView(app: app, accent: NotchPalette.gold, onFocusChange: { notch.setKeepsOpen($0) },
-                         tabs: app.features.deskTabs, showsMenu: false)
-            }
-            Spacer(minLength:0)
+            MoreDeskView(desk: app.desk, accent: NotchPalette.gold,
+                         onFocusChange: { notch.setKeepsOpen($0) })
+                .onAppear { app.openMore() }
+                .onDisappear { app.closeMore() }
         }
     }
 

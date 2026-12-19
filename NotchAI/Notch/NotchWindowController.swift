@@ -197,9 +197,6 @@ final class NotchWindowController {
             target.model.expand()
             watchClickAway()
         }
-        #if !NOTCH_DESK
-        app.monitor.setStripVisible(screens.contains { $0.model.isExpanded })
-        #endif
         scheduleMouseTimer(Self.fastInterval)
     }
 
@@ -242,9 +239,6 @@ final class NotchWindowController {
             }
         }
         let anyOpen = screens.contains { $0.model.isExpanded }
-        #if !NOTCH_DESK
-        app.monitor.setStripVisible(anyOpen)
-        #endif
         if !anyOpen, clickAway != nil { stopClickAway() }
         let wanted = near ? Self.fastInterval : Self.slowInterval
         if wanted != mouseInterval { scheduleMouseTimer(wanted) }
